@@ -8,6 +8,7 @@ import os
 import sys
 from pathlib import Path
 
+from ._console import configure_windows_stdio
 from .batch import analyze_rows, read_results_csv, results_json_bytes, summarize_results
 from .csv_io import read_csv, write_bytes, write_csv
 
@@ -67,4 +68,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    configure_windows_stdio()
     raise SystemExit(main())

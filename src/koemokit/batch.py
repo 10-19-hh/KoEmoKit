@@ -14,7 +14,9 @@ from typing import Protocol
 from .csv_io import CSVValidationError, Rows, Source, _records, read_csv, validate_input
 from .schema import Prediction
 
-RESULT_COLUMNS = ("emotion", "confidence", "needs_review")
+BASE_RESULT_COLUMNS = ("emotion", "confidence", "needs_review")
+METADATA_COLUMNS = ("model_id", "is_mock", "label_set_version")
+RESULT_COLUMNS = BASE_RESULT_COLUMNS + METADATA_COLUMNS
 
 
 class PredictionError(CSVValidationError):
@@ -51,10 +53,19 @@ def _score(value: object) -> float:
     return number
 
 
+def _metadata_text(value: object, name: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip() or value != value.strip() \
+            or any(c in value for c in "\x00\r\n"):
+        raise PredictionError(f"{name}는 비어 있지 않은 문자열 또는 None이어야 합니다.")
+    return value
+
+
 def normalize_prediction(raw: Prediction | Mapping[str, object], *, text: str,
                          labels: Sequence[str] | None = None,
                          review_threshold: float | None = None) -> dict[str, object]:
-    """Map shared Prediction.label to CSV emotion; retain missing values as None.
+    """Map label to emotion and keep model/mock metadata; missing means None.
 
     An explicit model review flag takes precedence. An explicit threshold is
     used only for a missing flag and an available score (strictly less than).
@@ -62,7 +73,9 @@ def normalize_prediction(raw: Prediction | Mapping[str, object], *, text: str,
     allowed = _labels(labels)
     threshold = None if review_threshold is None else _score(review_threshold)
     if isinstance(raw, Prediction):
-        fields = {"text": raw.text, "label": raw.label, "confidence": raw.confidence}
+        fields = {"text": raw.text, "label": raw.label, "confidence": raw.confidence,
+                  "model_id": raw.model_id, "is_mock": raw.is_mock,
+                  "label_set_version": raw.label_set_version}
     elif isinstance(raw, Mapping):
         fields = raw
     else:
@@ -84,7 +97,13 @@ def normalize_prediction(raw: Prediction | Mapping[str, object], *, text: str,
         raise PredictionError("needs_review는 bool 또는 None이어야 합니다.")
     if review is None and threshold is not None and confidence is not None:
         review = confidence < threshold
-    return {"emotion": emotion, "confidence": confidence, "needs_review": review}
+    is_mock = fields.get("is_mock")
+    if is_mock is not None and type(is_mock) is not bool:
+        raise PredictionError("is_mock은 bool 또는 None이어야 합니다.")
+    return {"emotion": emotion, "confidence": confidence, "needs_review": review,
+            "model_id": _metadata_text(fields.get("model_id"), "model_id"),
+            "is_mock": is_mock,
+            "label_set_version": _metadata_text(fields.get("label_set_version"), "label_set_version")}
 
 
 def analyze_rows(rows: Rows, analyzer: Analyzer, *, labels: Sequence[str] | None = None,
@@ -132,11 +151,11 @@ def analyze_rows(rows: Rows, analyzer: Analyzer, *, labels: Sequence[str] | None
 def validate_results(rows: Rows, *, labels: Sequence[str] | None = None) -> list[dict[str, object]]:
     """Validate saved result fields while preserving unrelated input columns."""
     validate_input(rows)
-    if not set(RESULT_COLUMNS).issubset(rows[0]):
+    if not set(BASE_RESULT_COLUMNS).issubset(rows[0]):
         raise PredictionError("결과에는 emotion, confidence, needs_review가 필요합니다.")
     result = []
     for row in rows:
-        fields = {key: row[key] for key in RESULT_COLUMNS}
+        fields = {key: row.get(key) for key in RESULT_COLUMNS}
         result.append({**row, **normalize_prediction(fields, text=row["text"], labels=labels)})
     return result
 
@@ -146,14 +165,17 @@ def read_results_csv(source: Source, *, encoding: str = "utf-8-sig",
     """Restore only known numeric/bool fields; blank means unavailable, not false."""
     rows = read_csv(source, encoding=encoding)
     for number, row in enumerate(rows, 1):
-        if not set(RESULT_COLUMNS).issubset(row):
+        if not set(BASE_RESULT_COLUMNS).issubset(row):
             raise PredictionError("결과 CSV에 필요한 컬럼이 없습니다.")
         try:
             row["confidence"] = None if row["confidence"] == "" else float(row["confidence"])
             flags = {"": None, "true": True, "false": False}
             row["needs_review"] = flags[row["needs_review"].lower()]
+            row["is_mock"] = flags[row.get("is_mock", "").lower()]
+            for name in ("model_id", "label_set_version"):
+                row[name] = None if row.get(name, "") == "" else row[name]
         except (ValueError, KeyError) as exc:
-            raise PredictionError(f"데이터 {number}번째 행: 점수 또는 검토 여부가 잘못되었습니다.") from exc
+            raise PredictionError(f"데이터 {number}번째 행: 점수 또는 bool 표시가 잘못되었습니다.") from exc
     return validate_results(rows, labels=labels)
 
 

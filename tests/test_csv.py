@@ -17,7 +17,8 @@ from koemokit.csv_cli import main
 from koemokit.csv_io import (
     CSVValidationError, csv_bytes, read_csv, validate_input, write_bytes, write_csv,
 )
-from koemokit.schema import Prediction
+from koemokit.predictors import MockPredictor
+from koemokit.schema import LABEL_SET_VERSION, Prediction
 
 
 @pytest.fixture
@@ -176,13 +177,18 @@ def test_serialization_error_cannot_damage_existing_file(tmp_path):
 @pytest.mark.parametrize("raw", [Prediction("hello", "기쁨", 0.8),
     {"label": "기쁨", "confidence": 0.8}, {"emotion": "기쁨", "confidence": 0.8}])
 def test_existing_and_planned_prediction_interfaces(raw):
+    metadata = {"model_id": "unspecified", "is_mock": False,
+                "label_set_version": LABEL_SET_VERSION} if isinstance(raw, Prediction) else {
+                    "model_id": None, "is_mock": None, "label_set_version": None}
     assert normalize_prediction(raw, text="hello") == {
-        "emotion": "기쁨", "confidence": 0.8, "needs_review": None}
+        "emotion": "기쁨", "confidence": 0.8, "needs_review": None, **metadata}
 
 
 def test_missing_score_and_review_are_unknown():
     result = normalize_prediction(Prediction("x", "상처"), text="x", review_threshold=0.9)
-    assert result == {"emotion": "상처", "confidence": None, "needs_review": None}
+    assert result == {"emotion": "상처", "confidence": None, "needs_review": None,
+                      "model_id": "unspecified", "is_mock": False,
+                      "label_set_version": LABEL_SET_VERSION}
 
 
 @pytest.mark.parametrize("value", [True, "0.8", -0.1, 1.1, float("nan"), float("inf"), 10**500])
@@ -251,8 +257,10 @@ def test_batch_order_is_checked_when_text_is_present(rows):
         analyze_rows(rows, Model(), use_batch=True)
 
 
-def test_reserved_columns_are_not_overwritten(rows):
-    data = [{**row, "emotion": "기존값"} for row in rows]
+@pytest.mark.parametrize("column", ["emotion", "confidence", "needs_review",
+                                    "model_id", "is_mock", "label_set_version"])
+def test_reserved_columns_are_not_overwritten(rows, column):
+    data = [{**row, column: "기존값"} for row in rows]
     with pytest.raises(CSVValidationError):
         analyze_rows(data, FixtureAnalyzer())
 
@@ -286,6 +294,79 @@ def test_results_roundtrip_and_json_null(rows):
     restored = read_results_csv(io.BytesIO(csv_bytes(results)))
     assert restored == results
     assert json.loads(results_json_bytes(results))["results"] == results
+
+
+def test_team_mock_metadata_survives_csv_json_and_summary(rows):
+    results = analyze_rows(rows, MockPredictor())
+    before = copy.deepcopy(results)
+    restored = read_results_csv(io.BytesIO(csv_bytes(results)))
+    document = json.loads(results_json_bytes(restored))
+    assert restored == results == before
+    assert document["results"] == results
+    assert document["summary"] == summarize_results(results)
+    assert document["summary"]["review"]["unknown"] == len(rows)
+    for row in restored:
+        assert row["model_id"] == "mock-v1"
+        assert row["is_mock"] is True
+        assert row["label_set_version"] == "remind-coarse-v2"
+        assert row["confidence"] is None
+        assert row["needs_review"] is None
+
+
+def test_mapping_metadata_preserves_explicit_values_and_missing_is_unknown():
+    raw = {"label": "기쁨", "model_id": "model-v2", "is_mock": False,
+           "label_set_version": "custom-v2"}
+    result = normalize_prediction(raw, text="x")
+    assert {key: result[key] for key in ("model_id", "is_mock", "label_set_version")} == {
+        "model_id": "model-v2", "is_mock": False, "label_set_version": "custom-v2"}
+    unknown = normalize_prediction({"label": "기쁨"}, text="x")
+    assert unknown["model_id"] is unknown["is_mock"] is unknown["label_set_version"] is None
+
+
+@pytest.mark.parametrize("name,value", [
+    ("model_id", ""), ("model_id", " model-v1"), ("model_id", "a\x00b"), ("model_id", 1),
+    ("label_set_version", ""), ("label_set_version", "v1\n"), ("label_set_version", True),
+    ("is_mock", "False"), ("is_mock", "true"), ("is_mock", 0), ("is_mock", 1),
+])
+def test_invalid_prediction_metadata_is_rejected(name, value):
+    with pytest.raises(PredictionError):
+        normalize_prediction({"label": "기쁨", name: value}, text="x")
+
+
+@pytest.mark.parametrize("flag", [True, False, None])
+def test_saved_mock_flag_roundtrip_preserves_three_states(flag):
+    raw = {"label": "기쁨", "model_id": None, "is_mock": flag, "label_set_version": None}
+    result = {"id": "001", "text": "x", **normalize_prediction(raw, text="x")}
+    assert read_results_csv(io.BytesIO(csv_bytes([result]))) == [result]
+
+
+def test_legacy_result_csv_keeps_missing_metadata_unknown():
+    text = "id,text,emotion,confidence,needs_review,note\n001,원문,기쁨,0.8,False,NA\n"
+    rows = read_results_csv(io.StringIO(text))
+    assert rows == [{"id": "001", "text": "원문", "emotion": "기쁨", "confidence": 0.8,
+                     "needs_review": False, "note": "NA", "model_id": None,
+                     "is_mock": None, "label_set_version": None}]
+    assert json.loads(results_json_bytes(rows))["results"][0]["is_mock"] is None
+
+
+@pytest.mark.parametrize("value", ["Falsee", "0", "none"])
+def test_invalid_saved_mock_flag_is_rejected(value):
+    text = f"id,text,emotion,confidence,needs_review,is_mock\n001,x,기쁨,0.8,,{value}\n"
+    with pytest.raises(PredictionError):
+        read_results_csv(io.StringIO(text))
+
+
+def test_mixed_prediction_formats_produce_consistent_csv_columns(rows):
+    class Mixed:
+        def predict(self, text):
+            if text == rows[0]["text"]:
+                return MockPredictor().predict(text)
+            return {"label": "기쁨"}
+    results = analyze_rows(rows, Mixed())
+    restored = read_results_csv(io.BytesIO(csv_bytes(results)))
+    assert restored == results
+    assert restored[0]["is_mock"] is True
+    assert restored[1]["is_mock"] is None
 
 
 @pytest.mark.parametrize("value", ["Falsee", "0", "none"])
@@ -328,7 +409,7 @@ def test_cli_end_to_end(tmp_path, rows, factory_module, suffix, capsys):
         assert len(read_results_csv(target)) == 2
         assert main(["summarize", str(target)]) == 0
     else:
-        assert json.loads(target.read_text())["summary"]["total"] == 2
+        assert json.loads(target.read_text(encoding="utf-8"))["summary"]["total"] == 2
     assert main(["analyze", str(source), "--factory", factory_module, "--output", str(target)]) == 2
     assert "오류" in capsys.readouterr().err
 

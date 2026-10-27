@@ -16,9 +16,9 @@
 
 ## 현재 구현 범위
 
-- 구현: 문자열 입력용 Python API, 결정적 mock, 입력 검증, 25개 테스트, 모델 조사 문서.
+- 구현: 문자열 입력용 Python API, 결정적 mock, 입력 검증, CSV 입출력·통계·CLI와 공통 Mock 배치 연결, 자동 테스트, 모델 조사 문서.
 - 다음 작업: 구조화된 대화 입력과 mock 확장, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
-- CSV/CLI·웹 UI는 기본 구조만 있으며 기능 구현이 필요합니다. HTTP 서버는 아직 없습니다.
+- CSV/CLI는 현재 `id, text` 형식으로 공통 Mock까지 연결합니다. 대화 CSV는 대화 API 확정 후 확장하며, 웹 UI는 기본 화면 단계입니다. HTTP 서버는 아직 없습니다.
 - 개발 계획과 담당별 산출물은 [진행 계획](docs/development_plan.md)에서 관리합니다.
 
 ## 기본 구조
@@ -93,9 +93,23 @@ CSV 입출력, 입력 검증, 모델 연결, 통계와 CLI는 [CSV파트 사용 
 
 ```bash
 python -m koemokit.csv_cli validate data/examples/sample_sentences.csv
+python -m koemokit.csv_cli analyze data/examples/sample_sentences.csv --factory koemokit.csv_adapter:create_mock_analyzer --batch --output results.csv
+python -m koemokit.csv_cli summarize results.csv
 python examples/csv_demo.py
 ```
 
-데모는 가상 예측으로 연결을 확인하는 예제이며 실제 감정 분류 성능을 뜻하지 않습니다.
-공통 `Prediction.label`을 CSV의 `emotion`으로 연결하고, 미제공 점수와 미판정 검토 여부는
-`None`으로 유지합니다. 실제 모델 및 웹 화면과의 최종 연결 확인은 별도로 필요합니다.
+데모와 위 `analyze` 명령은 팀 공통 Mock을 사용합니다. 실제 감정 분류 성능을 뜻하지 않습니다.
+공통 `Prediction.label`을 CSV의 `emotion`으로 연결하고, `is_mock`, `model_id`,
+`label_set_version`을 결과에 함께 저장합니다. 미제공 점수와 미판정 검토 여부는
+`None`으로 유지합니다. 기존 `results.csv`에는 기본적으로 덮어쓰지 않습니다.
+실제 모델 및 웹 화면과의 최종 연결 확인은 별도로 필요합니다.
+
+Windows PowerShell에서는 가상환경을 활성화하지 않고 다음처럼 실행할 수 있습니다.
+CSV CLI와 데모는 Windows 실행 진입점에서 한글 출력을 UTF-8로 설정합니다.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m koemokit.csv_cli validate data/examples/sample_sentences.csv
+.\.venv\Scripts\python.exe -m koemokit.csv_cli analyze data/examples/sample_sentences.csv --factory koemokit.csv_adapter:create_mock_analyzer --batch --output results.csv
+.\.venv\Scripts\python.exe examples/csv_demo.py
+```
