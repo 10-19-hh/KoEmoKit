@@ -21,7 +21,7 @@
 | Python API·mock | PR #1 병합: predict, predict_batch. PR #2 병합: CSV·CLI와 연결 | 기존 문자열 API 호환 유지 |
 | 대화 입력 API | ConversationInput, predict_conversation, predict_conversations, mock과 입력 검증 구현 | 대화 CSV·웹 연결, 실제 모델 어댑터 연결 |
 | 실제 모델 어댑터 | 미구현 | taxonomy 로드·전처리 일치·합성 대화 추론·통합 테스트 |
-| CSV/CLI | 기존 문자열 CSV·공통 Mock 연결, 대화 CSV의 필수 id·hs01·hs02와 선택 hs03 읽기·입력 검사 구현 | 확정된 공통 대화 API로 분석·결과 저장 연결, 실제 모델·웹 연결 검증 |
+| CSV/CLI | 문장·대화 CSV 읽기·검증, 공통 대화 API 단건·배치 연결, 통계와 원문·모델 정보가 포함된 CSV/JSON 저장 구현 | 실제 모델 예측기와 웹 업로드·다운로드 통합 검증 |
 | Streamlit | 화면 시작 파일 | 대화 입력·CSV·결과·검토 대상 표시·다운로드 |
 | 평가·오류 분석 | 가이드 초안 | 출처·분리 절차가 확인된 시험 데이터와 재현 가능한 평가 |
 | HTTP 서버 | 미구현 | 필요성이 확정되면 별도 작업으로 관리 |

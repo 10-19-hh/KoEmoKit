@@ -16,10 +16,10 @@
 
 ## 현재 구현 범위
 
-- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문자열 CSV 입출력·통계·CLI와 Mock 배치 연결, 대화 CSV 읽기·입력 검사, 자동 테스트, 모델 조사 문서.
-- 다음 작업: 대화 CSV의 공통 대화 API 연결, 웹 연동, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
+- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문장·대화 CSV의 분석·통계·CLI·CSV/JSON 저장, 자동 테스트, 모델 조사 문서.
+- 다음 작업: 웹 연동, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
 - 문자열 CSV는 `id,text` 형식으로 공통 Mock 분석과 결과 저장까지 지원합니다.
-- 대화 CSV는 필수 `id,hs01,hs02`와 선택 `hs03`의 읽기·입력 검사를 지원합니다. 확정된 공통 대화 API와의 분석 연결은 후속 작업입니다.
+- 대화 CSV는 필수 `id,hs01,hs02`와 선택 `hs03`을 읽고 공통 대화 API의 단건·배치 분석과 결과 저장을 지원합니다. 대화 한 행에 결과 한 건을 붙이며 원문을 유지합니다.
 - 웹 UI는 기본 화면 단계이며, HTTP 서버는 아직 없습니다.
 - 개발 계획과 담당별 산출물은 [진행 계획](docs/development_plan.md)에서 관리합니다.
 
@@ -126,9 +126,11 @@ CSV CLI와 데모는 Windows 실행 진입점에서 한글 출력을 UTF-8로 �
 .\.venv\Scripts\python.exe examples/csv_demo.py
 ```
 
-대화 CSV 한 행은 같은 사용자가 순서대로 한 말(`hs01`, `hs02`, 선택 `hs03`)을 담은 대화 한 건입니다. AI·상담사 답변을 넣지 않으며, 분석기 연결 시 대화 전체에 결과 한 건이 대응합니다. 다음 명령은 필수 발화와 발화당 2,000자 제한 등 입력 형식을 검사하며 감정 분석은 실행하지 않습니다. 상세 규격은 [대화 CSV 안내](docs/dialogue_csv.md)를 참고하세요.
+대화 CSV 한 행은 같은 사용자가 순서대로 한 말(`hs01`, `hs02`, 선택 `hs03`)을 담은 대화 한 건입니다. AI·상담사 답변을 넣지 않으며 대화 전체에 결과 한 건이 대응합니다. 아래 명령은 팀 대화 Mock을 명시적으로 선택합니다. 실제 학습 모델의 성능을 나타내지 않으며 결과에는 `is_mock=True`, `model_id=mock-conversation-v1`, `confidence=None`이 유지됩니다. 상세 규격은 [대화 CSV 안내](docs/dialogue_csv.md)를 참고하세요.
 
 ```bash
 python -m koemokit.csv_cli validate data/examples/sample_dialogues.csv --input-format dialogue
+python -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.csv_adapter:create_mock_conversation_analyzer --batch --output dialogue_results.csv
+python -m koemokit.csv_cli summarize dialogue_results.csv --input-format dialogue
 python examples/dialogue_csv_demo.py
 ```

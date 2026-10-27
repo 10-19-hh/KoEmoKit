@@ -79,7 +79,7 @@ assert one.is_mock is True and one.confidence is None
 assert one.text == first.text
 ```
 
-## 준우 님 CSV 연결 기준
+## CSV 연결 기준
 
 - 대화 CSV 필수 열은 `id,hs01,hs02`, 선택 열은 `hs03`입니다. hs03 열 누락과 빈 셀은 모두 허용합니다.
 - `id`는 CSV 레이어에서 관리하며 대화 API 입력 타입에 포함하지 않습니다. 중복 ID는 오류, 동일 발화 내용은 중복 허용입니다.
@@ -90,4 +90,4 @@ assert one.text == first.text
 - 결과 컬럼은 기존 `emotion,confidence,needs_review,model_id,is_mock,label_set_version`을 유지합니다. 기존 결과 컬럼과 충돌하면 오류로 처리합니다.
 - 공통 Prediction에 검토 여부가 없으므로, 별도 기준을 지정하지 않은 대화 mock 결과의 needs_review도 None입니다. confidence None을 0이나 실제 예측 확률로 바꾸지 않습니다.
 
-CSV·CLI·웹의 대화 모드는 아직 구현하지 않았습니다. 준우 님은 이 계약에 맞춘 읽기·검증·예제·테스트를, 윤서 님은 입력 및 표시 흐름을 담당합니다. 실제 모델 로드·전처리·추론과 통합 테스트는 모델 담당 작업입니다.
+CSV·CLI의 대화 모드는 [대화 CSV 안내](dialogue_csv.md)의 `analyze_dialogue_rows()`와 `--input-format dialogue`로 연결합니다. 원래 발화를 보존하고 대화 한 건당 결과 한 건을 반환하며, 단건·배치 분석과 CSV/JSON 저장을 지원합니다. 웹 담당은 이 함수를 사용해 업로드·표시·다운로드 흐름을 연결합니다. 실제 모델 로드·전처리·추론과 통합 테스트는 모델 담당 작업입니다.

@@ -28,3 +28,8 @@ class PredictorAdapter:
 def create_mock_analyzer() -> PredictorAdapter:
     """Explicit development-only CLI factory; no model download or inference."""
     return PredictorAdapter(MockPredictor())
+
+
+def create_mock_conversation_analyzer() -> MockPredictor:
+    """Explicit conversation CLI factory exposing predict_conversation()."""
+    return MockPredictor()
