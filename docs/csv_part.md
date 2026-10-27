@@ -265,9 +265,8 @@ python -m pytest -q
 
 과제 제출 일정과 Git/PR 작업 절차는 팀의 [`getting_started.md`](getting_started.md), [`team_work_guide.md`](team_work_guide.md) 및 수업 공지를 따릅니다.
 
-## 11. 참고 자료 및 작성 도구
+## 11. 참고 자료
 
 - 팀 공통 규격: `docs/team_work_guide.md`, `src/koemokit/schema.py`, 공유된 `id`/`text` 입력 형식
 - Python csv 문서: https://docs.python.org/3/library/csv.html
 - Python dataclasses 문서: https://docs.python.org/3/library/dataclasses.html
-- 작성 보조: ChatGPT(코드 초안·테스트·문서 작성)
