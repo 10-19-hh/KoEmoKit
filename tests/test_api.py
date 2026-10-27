@@ -31,6 +31,7 @@ def test_mock_metadata_and_json_contract() -> None:
     assert serialized["is_mock"] is True
     assert serialized["confidence"] is None
     assert serialized["model_id"] == "mock-v1"
+    assert serialized["label_set_version"] == "remind-coarse-v2"
 
 
 def test_mock_stays_stable_across_processes() -> None:

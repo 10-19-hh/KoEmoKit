@@ -3,9 +3,9 @@
 from dataclasses import dataclass
 
 
-# Provisional project labels; the existing Aigent v2 artifact uses this order.
+# Project labels and IDs follow the existing taxonomy-v2 model contract.
 EMOTION_LABELS = ("분노", "기쁨", "불안", "당황", "슬픔", "무기력")
-LABEL_SET_VERSION = "koemokit-provisional-v1"
+LABEL_SET_VERSION = "remind-coarse-v2"
 
 
 @dataclass(frozen=True)

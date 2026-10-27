@@ -2,6 +2,8 @@
 
 UI·CSV·CLI에서 같은 함수를 호출하는 Python 패키지 API입니다. HTTP 서버는 이 단계에 포함하지 않습니다.
 
+현재 구현은 문자열 입력용 mock입니다. MVP의 기본 입력은 HS01·HS02와 선택적 HS03 대화로 결정했으며, 구조화된 대화 입력 API와 실제 모델 어댑터는 다음 변경에서 추가합니다. 지금의 `predict(text)`를 실제 모델의 단일 문장 추론으로 해석하지 마세요.
+
 ```python
 from dataclasses import asdict
 from koemokit import MockPredictor, predict, predict_batch
@@ -26,7 +28,7 @@ result = predict("화면 테스트", predictor=MockPredictor(fixed_label="무기
 | confidence | float 또는 None | 실제 모델 점수. mock에서는 항상 None |
 | model_id | str | mock-v1 또는 실제 모델 식별자 |
 | is_mock | bool | mock 결과 여부 |
-| label_set_version | str | 라벨 정의 버전. 현재 koemokit-provisional-v1 |
+| label_set_version | str | 라벨 정의 버전. 현재 remind-coarse-v2 |
 
 기존 `Prediction(text, label, confidence)` 호출은 그대로 사용할 수 있습니다. 외부 어댑터는 `model_id`와 `label_set_version`을 명시해야 합니다.
 
@@ -36,8 +38,8 @@ result = predict("화면 테스트", predictor=MockPredictor(fixed_label="무기
 - 입력의 앞뒤 공백을 제외한 문자열의 SHA-256으로 임시 라벨을 고릅니다.
 - 같은 입력은 프로세스를 다시 실행해도 같은 결과가 나옵니다.
 - 문장의 감정을 이해하지 않습니다. 성능 평가용으로 사용하지 않습니다.
-- 화면에서는 `is_mock=True`일 때 mock 표시를 하고 confidence는 `—`로 보여 주세요.
-- 임시 라벨은 분노·기쁨·불안·당황·슬픔·무기력입니다. 팀의 최종 정의는 별도 확정합니다.
+- 화면에서는 `is_mock=True`일 때 mock 표시를 하고 confidence는 `—`로 보여 주세요. None을 0으로 바꾸거나 실제 예측 확률 그래프로 표시하지 않습니다.
+- 라벨은 taxonomy-v2와 같은 분노·기쁨·불안·당황·슬픔·무기력을 유지합니다. mock이 고른 라벨 자체는 합성 결과입니다.
 
 ## 입력 및 오류 규칙
 
@@ -57,7 +59,7 @@ result = predict("화면 테스트", predictor=MockPredictor(fixed_label="무기
 
 우선 연결 대상은 `edgar1019/aigent-emotion-taxonomy-v2`입니다. 로컬 감정 모델과 설정·학습 식별값이 일치함을 확인했습니다. 이 Hugging Face 저장소는 비공개입니다.
 
-`edgar1019/aigent-stage2-burnout-multilabel-v1`은 여러 번아웃 신호의 독립적인 확률을 내는 별도 태스크입니다. 현재 단일 감정 `Prediction`과 호환되지 않으며, 별도 결과 형식과 mock을 설계한 뒤 확장해야 합니다.
+`edgar1019/aigent-stage2-burnout-multilabel-v1`은 여러 번아웃 신호의 독립적인 확률을 내는 별도 태스크이며 이번 MVP에서 제외합니다.
 
 ## 실행 확인
 
