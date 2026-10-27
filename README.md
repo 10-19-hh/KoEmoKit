@@ -18,7 +18,8 @@
 
 - 구현: 문자열 입력용 Python API, 결정적 mock, 입력 검증, CSV 입출력·통계·CLI와 공통 Mock 배치 연결, 자동 테스트, 모델 조사 문서.
 - 다음 작업: 구조화된 대화 입력과 mock 확장, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
-- CSV/CLI는 현재 `id, text` 형식으로 공통 Mock까지 연결합니다. 대화 CSV는 대화 API 확정 후 확장하며, 웹 UI는 기본 화면 단계입니다. HTTP 서버는 아직 없습니다.
+- CSV/CLI는 현재 `id, text` 형식으로 공통 Mock까지 연결합니다. 웹 UI는 기본 화면 단계이며 HTTP 서버는 아직 없습니다.
+- 대화 CSV의 `id, hs01, hs02`와 선택 `hs03` 읽기·입력 검사를 제공합니다. 대화 분석기 연결은 공통 대화 API 확정 후 진행합니다.
 - 개발 계획과 담당별 산출물은 [진행 계획](docs/development_plan.md)에서 관리합니다.
 
 ## 기본 구조
@@ -112,4 +113,11 @@ CSV CLI와 데모는 Windows 실행 진입점에서 한글 출력을 UTF-8로 �
 .\.venv\Scripts\python.exe -m koemokit.csv_cli validate data/examples/sample_sentences.csv
 .\.venv\Scripts\python.exe -m koemokit.csv_cli analyze data/examples/sample_sentences.csv --factory koemokit.csv_adapter:create_mock_analyzer --batch --output results.csv
 .\.venv\Scripts\python.exe examples/csv_demo.py
+```
+
+대화 CSV는 다음 명령으로 입력 형식을 검사합니다. 필수 발화와 발화당 2,000자 제한을 확인하며 감정 분석은 실행하지 않습니다. 상세 규격은 [대화 CSV 안내](docs/dialogue_csv.md)를 참고하세요.
+
+```bash
+python -m koemokit.csv_cli validate data/examples/sample_dialogues.csv --input-format dialogue
+python examples/dialogue_csv_demo.py
 ```

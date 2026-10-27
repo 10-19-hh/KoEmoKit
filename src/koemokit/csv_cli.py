@@ -11,6 +11,7 @@ from pathlib import Path
 from ._console import configure_windows_stdio
 from .batch import analyze_rows, read_results_csv, results_json_bytes, summarize_results
 from .csv_io import read_csv, write_bytes, write_csv
+from .dialogue_csv import read_dialogue_csv
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -20,6 +21,9 @@ def main(argv: list[str] | None = None) -> int:
         command = commands.add_parser(name)
         command.add_argument("input", type=Path)
         command.add_argument("--encoding", default="utf-8-sig")
+        if name == "validate":
+            command.add_argument("--input-format", choices=("text", "dialogue"), default="text",
+                                 help="text: id,text / dialogue: id,hs01,hs02 및 선택 hs03")
         if name == "analyze":
             command.add_argument("--factory", required=True, help="신뢰하는 로컬 module:create_analyzer")
             command.add_argument("--output", required=True, type=Path)
@@ -30,8 +34,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "validate":
-            rows = read_csv(args.input, encoding=args.encoding)
-            print(f"CSV 검증 완료: {len(rows)}행")
+            if args.input_format == "dialogue":
+                rows = read_dialogue_csv(args.input, encoding=args.encoding)
+                print(f"대화 CSV 검증 완료: {len(rows)}행")
+            else:
+                rows = read_csv(args.input, encoding=args.encoding)
+                print(f"CSV 검증 완료: {len(rows)}행")
             return 0
         if args.command == "summarize":
             summary = summarize_results(read_results_csv(args.input, encoding=args.encoding))
