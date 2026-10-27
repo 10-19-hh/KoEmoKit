@@ -16,10 +16,11 @@
 
 ## 현재 구현 범위
 
-- 구현: 문자열 입력용 Python API, 결정적 mock, 입력 검증, CSV 입출력·통계·CLI와 공통 Mock 배치 연결, 자동 테스트, 모델 조사 문서.
-- 다음 작업: 구조화된 대화 입력과 mock 확장, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
-- CSV/CLI는 현재 `id, text` 형식으로 공통 Mock까지 연결합니다. 웹 UI는 기본 화면 단계이며 HTTP 서버는 아직 없습니다.
-- 대화 CSV의 `id, hs01, hs02`와 선택 `hs03` 읽기·입력 검사를 제공합니다. 대화 분석기 연결은 공통 대화 API 확정 후 진행합니다.
+- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문자열 CSV 입출력·통계·CLI와 Mock 배치 연결, 대화 CSV 읽기·입력 검사, 자동 테스트, 모델 조사 문서.
+- 다음 작업: 대화 CSV의 공통 대화 API 연결, 웹 연동, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
+- 문자열 CSV는 `id,text` 형식으로 공통 Mock 분석과 결과 저장까지 지원합니다.
+- 대화 CSV는 필수 `id,hs01,hs02`와 선택 `hs03`의 읽기·입력 검사를 지원합니다. 확정된 공통 대화 API와의 분석 연결은 후속 작업입니다.
+- 웹 UI는 기본 화면 단계이며, HTTP 서버는 아직 없습니다.
 - 개발 계획과 담당별 산출물은 [진행 계획](docs/development_plan.md)에서 관리합니다.
 
 ## 기본 구조
@@ -74,7 +75,17 @@ results = predict_batch(["첫 문장", "두 번째 문장"])
 
 현재 기본값은 모델 없이 실행되는 mock입니다. 결과에는 `is_mock=True`, `model_id="mock-v1"`, `confidence=None`이 표시됩니다. 같은 입력은 같은 임시 라벨을 반환하며 성능 평가에는 사용하지 않습니다.
 
-위 문자열 예제는 개발용 mock 호출입니다. 실제 모델의 단일 문장 추론 지원이나 대화 입력 API가 구현되었다는 의미는 아닙니다.
+위 문자열 예제는 개발용 mock 호출입니다. 대화 입력은 다음 공통 API를 사용합니다.
+
+```python
+from koemokit import ConversationInput, predict_conversation, predict_conversations
+
+conversation = ConversationInput(hs01="오늘 프로젝트를 끝냈어.", hs02="마음이 가벼워.")
+one = predict_conversation(conversation)
+many = predict_conversations([conversation])
+```
+
+현재 대화 API도 mock이며 실제 모델 추론은 포함하지 않습니다. 자세한 타입·길이 제한·CSV 연결 방법은 [대화 API 공통 규격](docs/conversation_api.md)을 참고하세요.
 
 [API와 입력·오류 규칙](docs/api.md) · [기존 Aigent 모델과 비교 후보 검토](docs/model_review.md)
 
