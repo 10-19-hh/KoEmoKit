@@ -62,3 +62,15 @@ streamlit run app/streamlit_app.py
 
 아직 선택하지 않았습니다. 공개 범위와 의존 모델/데이터의 조건을 검토한 뒤 결정합니다. 자세한 내용은 [LICENSE-TODO.md](LICENSE-TODO.md)를 참고하세요.
 
+## CSV파트
+
+CSV 입출력, 입력 검증, 모델 연결, 통계와 CLI는 [CSV파트 사용 안내](docs/csv_part.md)를 참고하세요.
+
+```bash
+python -m koemokit.csv_cli validate data/examples/sample_sentences.csv
+python examples/csv_demo.py
+```
+
+데모는 가상 예측으로 연결을 확인하는 예제이며 실제 감정 분류 성능을 뜻하지 않습니다.
+공통 `Prediction.label`을 CSV의 `emotion`으로 연결하고, 미제공 점수와 미판정 검토 여부는
+`None`으로 유지합니다. 실제 모델 및 웹 화면과의 최종 연결 확인은 별도로 필요합니다.
