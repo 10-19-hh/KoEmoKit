@@ -2,7 +2,7 @@
 
 UI·CSV·CLI에서 같은 함수를 호출하는 Python 패키지 API입니다. HTTP 서버는 이 단계에 포함하지 않습니다.
 
-현재 구현은 문자열 입력용 mock입니다. MVP의 기본 입력은 HS01·HS02와 선택적 HS03 대화로 결정했으며, 구조화된 대화 입력 API와 실제 모델 어댑터는 다음 변경에서 추가합니다. 지금의 `predict(text)`를 실제 모델의 단일 문장 추론으로 해석하지 마세요.
+문자열 API와 구조화된 대화 API의 mock을 구현했습니다. MVP 기본 입력인 HS01·HS02·선택 HS03은 `ConversationInput`으로 전달하며, 단건은 `predict_conversation()`, 배치는 `predict_conversations()`를 사용합니다. 타입·반환값·CSV 연결 규칙은 [대화 API 공통 규격](conversation_api.md)에 있습니다. 실제 모델 어댑터는 아직 구현하지 않았습니다.
 
 ```python
 from dataclasses import asdict
@@ -32,6 +32,8 @@ result = predict("화면 테스트", predictor=MockPredictor(fixed_label="무기
 
 기존 `Prediction(text, label, confidence)` 호출은 그대로 사용할 수 있습니다. 외부 어댑터는 `model_id`와 `label_set_version`을 명시해야 합니다.
 
+위 text 설명은 기존 문자열 API 기준입니다. 대화 API의 text는 발화를 줄바꿈으로 연결한 표시 문자열이며, 원본 발화 경계는 ConversationInput에서 유지합니다. 대화 mock의 model_id는 mock-conversation-v1입니다.
+
 ## mock 동작
 
 - 모델 다운로드나 외부 API 요청 없이 실행됩니다.
@@ -54,6 +56,8 @@ result = predict("화면 테스트", predictor=MockPredictor(fixed_label="무기
 ## 실제 모델로 교체하기
 
 `EmotionPredictor`는 `predict(text: str) -> Prediction`을 제공하는 인터페이스입니다. 실제 모델 어댑터를 한 번 로드한 뒤 `predict(text, predictor=adapter)` 또는 `predict_batch(texts, predictor=adapter)`로 전달합니다. 현재 실제 어댑터 구현은 포함하지 않았습니다.
+
+대화 어댑터는 `ConversationPredictor`의 `predict_conversation(conversation: ConversationInput) -> Prediction`을 구현합니다. `predict_conversation(..., predictor=adapter)` 또는 `predict_conversations(..., predictor=adapter)`로 같은 객체를 전달합니다. 발화별 길이와 표시 문자열을 기존 문자열 API의 한 문장 길이 제한에 섞지 않습니다.
 
 기존 Aigent 모델은 HS01·HS02와 선택적 HS03을 구분자로 묶고 최대 128토큰으로 처리합니다. 단일 문장 입력으로 바꾸기 전에 학습 전처리와 입력 차이를 검증해야 합니다. 자세한 조사 결과는 [모델 검토](model_review.md)를 참고하세요.
 
