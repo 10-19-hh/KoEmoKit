@@ -6,7 +6,8 @@
 
 - 기본 모델: `edgar1019/aigent-emotion-taxonomy-v2`.
 - 라벨 버전: `remind-coarse-v2`. ID 0~5는 분노·기쁨·불안·당황·슬픔·무기력 순서입니다.
-- 기본 입력: 필수 `hs01`, `hs02`와 선택 `hs03`의 대화. 각 발화 2,000자 제한, 기존 학습 정규화·구분자 결합·128토큰 처리를 어댑터 구현 시 맞춥니다.
+
+- 기본 입력: 같은 대화에서 분석 대상 사용자가 순서대로 말한 필수 `hs01`, `hs02`와 선택 `hs03` 발화입니다. AI·상담사 답변은 포함하지 않으며, 대화 한 건에 예측 결과 한 건을 반환합니다. 각 발화는 최대 2,000자이며, 기존 학습 정규화·구분자 결합·128토큰 처리는 실제 모델 어댑터에서 적용합니다.
 - 단일 문장 분석은 별도 검증 후 공식 지원 여부를 결정합니다. 문자열 mock은 기존 API로 유지하고, 대화 mock은 `ConversationInput`, `predict_conversation()`, `predict_conversations()`로 제공합니다.
 - Aigent는 기존 학습 방법·전처리·평가 절차의 참고 자산입니다.
 - Stage 2 번아웃 다중라벨 모델은 이번 MVP에서 제외합니다.
@@ -18,9 +19,9 @@
 | --- | --- | --- |
 | 저장소·기본 문서 | 초기 구조와 가이드 구현 | 공식 제출 일정·팀 접근 확인 |
 | Python API·mock | PR #1 병합: predict, predict_batch. PR #2 병합: CSV·CLI와 연결 | 기존 문자열 API 호환 유지 |
-| 대화 입력 | ConversationInput, predict_conversation, predict_conversations, mock과 입력 검증 구현 | 대화 CSV·웹 연결, 실제 어댑터 |
+| 대화 입력 API | ConversationInput, predict_conversation, predict_conversations, mock과 입력 검증 구현 | 대화 CSV·웹 연결, 실제 모델 어댑터 연결 |
 | 실제 모델 어댑터 | 미구현 | taxonomy 로드·전처리 일치·합성 대화 추론·통합 테스트 |
-| CSV/CLI | `id,text` 읽기·검증·통계·CLI, 문자열 Mock 배치 연결과 모델·Mock 메타데이터 저장 | 확정된 대화 API 계약으로 대화 CSV 확장, 실제 모델·웹 연결 검증 |
+| CSV/CLI | 기존 문자열 CSV·공통 Mock 연결, 대화 CSV의 필수 id·hs01·hs02와 선택 hs03 읽기·입력 검사 구현 | 확정된 공통 대화 API로 분석·결과 저장 연결, 실제 모델·웹 연결 검증 |
 | Streamlit | 화면 시작 파일 | 대화 입력·CSV·결과·검토 대상 표시·다운로드 |
 | 평가·오류 분석 | 가이드 초안 | 출처·분리 절차가 확인된 시험 데이터와 재현 가능한 평가 |
 | HTTP 서버 | 미구현 | 필요성이 확정되면 별도 작업으로 관리 |

@@ -72,15 +72,11 @@ def validate_input(rows: Rows, *, require_unique_ids: bool = True) -> None:
         seen.add(identifier)
 
 
-def read_csv(
-    source: Source, *, encoding: str = "utf-8-sig", require_unique_ids: bool = True,
+def _read_csv_records(
+    source: Source, *, required_columns: Sequence[str], encoding: str = "utf-8-sig",
     max_bytes: int = 20 * 1024 * 1024, max_rows: int = 100_000,
 ) -> list[dict[str, str]]:
-    """Read a path or uploaded file. Seekable streams are rewound then restored.
-
-    All cells remain strings, including '001', 'NA', and 'False'. A UTF-8 BOM
-    is accepted. Other encodings (e.g. cp949) must be explicitly requested.
-    """
+    """Parse shared CSV structure while preserving cells and stream position."""
     for name, value in (("max_bytes", max_bytes), ("max_rows", max_rows)):
         if type(value) is not int or value < 1:
             raise ValueError(f"{name}는 양의 정수여야 합니다.")
@@ -117,7 +113,7 @@ def read_csv(
     rows: list[dict[str, str]] = []
     try:
         header = _columns(next(reader, []))
-        missing = set(REQUIRED_COLUMNS) - set(header)
+        missing = set(required_columns) - set(header)
         if missing:
             raise CSVValidationError(f"필수 컬럼 누락: {', '.join(sorted(missing))}")
         for values in reader:
@@ -131,6 +127,20 @@ def read_csv(
             rows.append(dict(zip(header, values)))
     except csv.Error as exc:
         raise CSVValidationError(f"CSV {reader.line_num}행 부근: 잘못된 CSV 형식입니다.") from exc
+    return rows
+
+
+def read_csv(
+    source: Source, *, encoding: str = "utf-8-sig", require_unique_ids: bool = True,
+    max_bytes: int = 20 * 1024 * 1024, max_rows: int = 100_000,
+) -> list[dict[str, str]]:
+    """Read a path or uploaded file. Seekable streams are rewound then restored.
+
+    All cells remain strings, including '001', 'NA', and 'False'. A UTF-8 BOM
+    is accepted. Other encodings (e.g. cp949) must be explicitly requested.
+    """
+    rows = _read_csv_records(source, required_columns=REQUIRED_COLUMNS, encoding=encoding,
+                             max_bytes=max_bytes, max_rows=max_rows)
     validate_input(rows, require_unique_ids=require_unique_ids)
     return rows
 
