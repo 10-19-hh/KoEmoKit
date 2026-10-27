@@ -55,6 +55,10 @@ result = predict("화면 테스트", predictor=MockPredictor(fixed_label="무기
 
 기존 Aigent 모델은 HS01·HS02와 선택적 HS03을 구분자로 묶고 최대 128토큰으로 처리합니다. 단일 문장 입력으로 바꾸기 전에 학습 전처리와 입력 차이를 검증해야 합니다. 자세한 조사 결과는 [모델 검토](model_review.md)를 참고하세요.
 
+우선 연결 대상은 `edgar1019/aigent-emotion-taxonomy-v2`입니다. 로컬 감정 모델과 설정·학습 식별값이 일치함을 확인했습니다. 이 Hugging Face 저장소는 비공개입니다.
+
+`edgar1019/aigent-stage2-burnout-multilabel-v1`은 여러 번아웃 신호의 독립적인 확률을 내는 별도 태스크입니다. 현재 단일 감정 `Prediction`과 호환되지 않으며, 별도 결과 형식과 mock을 설계한 뒤 확장해야 합니다.
+
 ## 실행 확인
 
 ```bash

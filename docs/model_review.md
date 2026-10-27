@@ -30,6 +30,45 @@
 
 기존 문서의 internal-test Macro-F1은 0.689142입니다. 저장된 실험의 보고값이며 이번에 재현한 수치가 아닙니다. 모델 카드에 적힌 다른 데이터셋 성능과 직접 순위를 매기지 않습니다. 기존 24문장 runtime smoke report도 성능평가용 시험 결과와 구분합니다.
 
+## 추가로 확인한 사용자 Hugging Face 모델
+
+### 감정 분류: edgar1019/aigent-emotion-taxonomy-v2
+
+[모델 저장소](https://huggingface.co/edgar1019/aigent-emotion-taxonomy-v2)는 비공개이며, 로그인된 브라우저에서 설명과 설정 파일을 확인했습니다. 확인한 저장소 revision은 `3b54fc9fd521f7fc92f58e814368b35477847554`입니다.
+
+- [config.json](https://huggingface.co/edgar1019/aigent-emotion-taxonomy-v2/blob/3b54fc9fd521f7fc92f58e814368b35477847554/config.json)의 구조는 `RobertaForSequenceClassification`, 태스크는 `single_label_classification`입니다.
+- 출력은 앞서 확인한 분노·기쁨·불안·당황·슬픔·무기력의 동일한 ID 순서입니다.
+- 모델 버전 `klue-roberta-remind-coarse-v2`, 라벨 버전 `remind-coarse-v2`, run fingerprint `7f383c6802063777140abfa732eee57d8cec8b01eb526f72c152feb20ceb6f3c`가 로컬 artifact와 일치합니다. 동일 학습 실행의 배포본이라는 근거가 되지만, 가중치 파일 자체의 해시 대조는 하지 않았습니다.
+- [run_config.json](https://huggingface.co/edgar1019/aigent-emotion-taxonomy-v2/blob/3b54fc9fd521f7fc92f58e814368b35477847554/run_config.json)도 기반 모델 `klue/roberta-base`, HS01/HS02/HS03 입력, max_length=128을 명시합니다.
+- 모델·토크나이저 파일이 저장소 루트에 함께 있습니다. 비공개 저장소이므로 팀원별 접근 권한 또는 별도 로컬 배치가 필요합니다.
+
+KoEmoKit의 첫 실제 감정 모델 어댑터는 이 모델을 우선 대상으로 삼습니다. 현재 mock과 라벨 이름이 같아도 입력 처리·라벨 버전·신뢰도 정책은 실제 어댑터에서 별도로 명시해야 합니다. 단일 문장 입력 검증 과제는 그대로 남아 있습니다.
+
+### 번아웃 신호: edgar1019/aigent-stage2-burnout-multilabel-v1
+
+[모델 카드](https://huggingface.co/edgar1019/aigent-stage2-burnout-multilabel-v1)와 revision `d9e4138441300f79e3cdd7cdbea922d71360f52c`의 [model/config.json](https://huggingface.co/edgar1019/aigent-stage2-burnout-multilabel-v1/blob/d9e4138441300f79e3cdd7cdbea922d71360f52c/model/config.json), [label_mapping.json](https://huggingface.co/edgar1019/aigent-stage2-burnout-multilabel-v1/blob/d9e4138441300f79e3cdd7cdbea922d71360f52c/label_mapping.json), [thresholds.json](https://huggingface.co/edgar1019/aigent-stage2-burnout-multilabel-v1/blob/d9e4138441300f79e3cdd7cdbea922d71360f52c/thresholds.json), [run_config.json](https://huggingface.co/edgar1019/aigent-stage2-burnout-multilabel-v1/blob/d9e4138441300f79e3cdd7cdbea922d71360f52c/run_config.json)을 확인했습니다.
+
+| ID | 출력 키 | 설명용 번역 |
+| --- | --- | --- |
+| 0 | exhaustion | 탈진 |
+| 1 | overload | 과부하 |
+| 2 | helplessness | 무기력감 |
+| 3 | low_efficacy | 낮은 효능감 |
+| 4 | anxiety | 불안 |
+| 5 | irritability | 과민·짜증 |
+
+- 구조는 RoBERTa이지만 `multi_label_classification`입니다. sigmoid를 각 출력에 독립적으로 적용하므로 여러 신호가 동시에 나타날 수 있고 확률 합은 1이 아닙니다.
+- 모델 버전은 `klue-roberta-stage2-burnout-signals-v1`, max_length=256입니다. masked BCE 학습과 새 Stage 2 분류 헤드를 사용합니다.
+- model config, threshold metadata, 모델 카드 모두 배포 상태를 `shadow_only`로 표시합니다.
+- calibration 파일의 `anxiety`만 status=`validated`, threshold=0.65입니다. 나머지 5개는 status=`blocked`, threshold=1.0으로 명시되어 있습니다. 임계값 숫자만 검사하지 말고 status도 확인해야 합니다.
+- anxiety 지표는 validation 100건에서 TP=4, FP=1, FN=31이며 precision=0.8, recall≈0.1143입니다. 파일의 validated는 그 실험의 게이트 상태이며 전반적인 성능 보장을 의미하지 않습니다.
+- 모델 카드는 `informational_only=true`, `risk_score_eligible=false`를 유지하도록 요구합니다.
+- 저장소는 `model/`과 `tokenizer/`가 분리된 구조입니다. 페이지의 자동 생성 pipeline 예시를 그대로 쓰기보다 artifact 배치 구조를 명시해야 합니다.
+
+이 모델을 현재 `Prediction.label`에 넣거나 6감정 모델과 동일한 confusion matrix로 비교하지 않습니다. 연결하려면 라벨별 확률·임계값·검증 상태를 보존하는 별도의 `BurnoutSignals` 결과 형식과 mock이 필요합니다. 이번 감정 분류 API 작업에서는 확장 후보로 기록합니다.
+
+두 Hugging Face 저장소의 모델 카드에서 명시적 라이선스 선언을 확인하지 못했습니다. 코드·가중치·학습 데이터의 배포 조건은 각각 확인해야 합니다.
+
 ## 외부 비교 후보
 
 아래는 각 작성자가 공개한 모델 카드 기준입니다. 현재 코드에 다운로드 또는 실행 기능을 추가하지 않았습니다.
