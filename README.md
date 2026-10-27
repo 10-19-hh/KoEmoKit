@@ -115,7 +115,7 @@ CSV CLI와 데모는 Windows 실행 진입점에서 한글 출력을 UTF-8로 �
 .\.venv\Scripts\python.exe examples/csv_demo.py
 ```
 
-대화 CSV는 다음 명령으로 입력 형식을 검사합니다. 필수 발화와 발화당 2,000자 제한을 확인하며 감정 분석은 실행하지 않습니다. 상세 규격은 [대화 CSV 안내](docs/dialogue_csv.md)를 참고하세요.
+대화 CSV 한 행은 같은 사용자가 순서대로 한 말(`hs01`, `hs02`, 선택 `hs03`)을 담은 대화 한 건입니다. AI·상담사 답변을 넣지 않으며, 분석기 연결 시 대화 전체에 결과 한 건이 대응합니다. 다음 명령은 필수 발화와 발화당 2,000자 제한 등 입력 형식을 검사하며 감정 분석은 실행하지 않습니다. 상세 규격은 [대화 CSV 안내](docs/dialogue_csv.md)를 참고하세요.
 
 ```bash
 python -m koemokit.csv_cli validate data/examples/sample_dialogues.csv --input-format dialogue
