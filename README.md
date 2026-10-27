@@ -52,6 +52,19 @@ streamlit run app/streamlit_app.py
 
 처음 참여하는 팀원은 [초기 작업 가이드](docs/getting_started.md)와 [역할별 작업 계획](docs/team_work_guide.md)을 먼저 읽어 주세요.
 
+## 개발용 예측 API
+
+```python
+from koemokit import predict, predict_batch
+
+result = predict("오늘 할 일을 끝냈다.")
+results = predict_batch(["첫 문장", "두 번째 문장"])
+```
+
+현재 기본값은 모델 없이 실행되는 mock입니다. 결과에는 `is_mock=True`, `model_id="mock-v1"`, `confidence=None`이 표시됩니다. 같은 입력은 같은 임시 라벨을 반환하며 성능 평가에는 사용하지 않습니다.
+
+[API와 입력·오류 규칙](docs/api.md) · [기존 Aigent 모델과 비교 후보 검토](docs/model_review.md)
+
 ## 데이터 주의사항
 
 - `data/examples/`에는 팀이 직접 작성했거나 재배포가 명확히 허용된 소량의 예제만 둡니다.
