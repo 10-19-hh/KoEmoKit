@@ -41,7 +41,6 @@ def _result_table(results):
 
 
 def main() -> None:
-    st.set_page_config(page_title="KoEmoKit · CSV 분석", page_icon="💬", layout="wide")
     st.title("대화 CSV 분석")
     st.caption("파일 확인부터 대화별 결과·통계·다운로드까지 한 화면에서 확인하세요.")
     factory_spec = os.environ.get(FACTORY_ENV)
@@ -154,4 +153,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    st.set_page_config(page_title="KoEmoKit · CSV 분석", page_icon="💬", layout="wide")
     main()
