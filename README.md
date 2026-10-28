@@ -96,6 +96,7 @@ many = predict_conversations([conversation])
 
 [API와 입력·오류 규칙](docs/api.md) · [기존 Aigent 모델과 비교 후보 검토](docs/model_review.md)
 
+UI 없이 CSV·CLI의 단건·배치 및 CSV/JSON 결과를 비교하는 실행 방법은 [실제 모델 연결 검증 안내](docs/model_integration_check.md)를 참고하세요. 실제 예측기와 가중치 접근이 있어야 실제 모델 통합 검증을 완료할 수 있습니다.
 
 ## 실제 taxonomy-v2 모델 사용 (선택 설치)
 
