@@ -324,7 +324,7 @@ def test_factory_selects_relative_local_directory_without_hub_fallback(backend, 
     predictor = create_taxonomy_predictor()
     assert predictor.metadata["source_kind"] == "local"
     assert backend.transformers.AutoConfig.from_pretrained.call_args.args == (
-        "models/taxonomy-v2",
+        str(Path("models") / "taxonomy-v2"),
     )
 
 
