@@ -4,9 +4,11 @@ CSV 담당의 검증 범위는 `대화 CSV → 공통 대화 예측기 → 결�
 
 ## 현재 확인 상태
 
-2026-10-27 기준으로 확인한 main(`1386719217dd285777e65a1122ccf8fd4e11f767`)에는 공통 대화 API와 Mock만 있으며 실제 모델 어댑터는 없습니다. 현재 개발 경로와 알려진 Hugging Face 캐시에서도 taxonomy-v2 가중치 파일을 찾지 못했습니다. 로그인되지 않은 브라우저에서 비공개 모델 페이지는 404를 표시했습니다.
+2026-10-28, PR #9가 main(`a3d537d309b7644f958ca67b8ecdc99fea7b1155`)에 병합되어 실제 Factory `koemokit.taxonomy:create_taxonomy_predictor`를 사용할 수 있습니다. 최신 실제 실행 결과는 아래 최종 검증 기록을 참고하세요. 설치·인증·로컬/Hub 선택은 [어댑터 안내](taxonomy_adapter.md)에 있습니다.
 
-이 상태는 **실제 모델 통합 검증 완료가 아닙니다**. 이전 [모델 조사 문서](model_review.md)의 로컬 artifact 조사 기록만으로 현재 환경에서 모델을 실행할 수 있다고 판단하지 않습니다.
+### 초기 환경 확인 기록 (2026-10-27)
+
+초기 main(`1386719217dd285777e65a1122ccf8fd4e11f767`)에는 공통 대화 API와 Mock만 있었으며 실제 모델 어댑터가 없었습니다. 당시 개발 환경에서 확인한 경로·캐시에는 가중치가 없었고 로그인되지 않은 브라우저는 비공개 모델을 404로 표시했습니다. 이 초기 조사만으로 실제 추론 성공을 주장하지 않았으며, 후속 실제 실행과 구분합니다.
 
 ## 예측기 연결 계약
 
@@ -25,10 +27,11 @@ predict_conversation(conversation: ConversationInput) -> Prediction
 
 ## 실행
 
-저장소 루트에서 실행합니다. 아래 factory는 설치된 실제 모듈 경로로 바꿔야 하는 예시 이름입니다. 출력 경로는 아직 존재하지 않는 새 폴더를 사용합니다.
+저장소 루트에서 모델 선택 의존성을 설치하고 실행합니다. 출력 경로는 아직 존재하지 않는 새 폴더를 사용합니다. 기본은 접근 권한이 있는 Hub 모델이며, 로컬 artifact는 어댑터 안내의 서버 환경 변수로 선택합니다.
 
 ```powershell
-.\.venv\Scripts\python.exe examples/verify_dialogue_integration.py --factory my_adapter:create_predictor --output-dir "$env:TEMP\koemokit-real-model-check-001"
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,model]"
+.\.venv\Scripts\python.exe examples/verify_dialogue_integration.py --factory koemokit.taxonomy:create_taxonomy_predictor --output-dir "$env:TEMP\koemokit-real-model-check-001"
 ```
 
 기본 입력은 직접 작성한 공개 예제 `data/examples/sample_dialogues.csv`입니다. 별도 입력은 `--input`으로 지정합니다. 검증 결과에는 입력과 결과의 해시가 포함되며 실제 입력·예측 파일은 출력 폴더에 저장됩니다. 원본 데이터와 결과 파일을 Git에 추가하지 않습니다.
@@ -52,18 +55,31 @@ predict_conversation(conversation: ConversationInput) -> Prediction
 
 검증 실행기 자체의 자동 테스트는 제어된 fixture로 정상·실패 동작을 확인합니다. 해당 테스트 통과를 실제 학습 모델 추론 성공으로 기록하지 않습니다.
 
-## 검증 실행기 자체의 확인 결과
+## 초기 검증 실행기 자체의 확인 결과
 
 - Windows / Python 3.11.9, 현재 main 기반 전체 테스트 **329 passed in 27.03s**. 기존 CSV/API 테스트 314개와 새 실행기 테스트 15개이며, 별도 웹 PR #6의 테스트는 포함하지 않습니다.
 - 실제 CLI 별도 프로세스를 사용해 네 경로, 한글·쉼표·개행·인용부호·공백·추가 컬럼 보존, 점수 허용 오차와 결과·통계 불일치 탐지를 확인했습니다.
 - Mock 거부, 예측기 생성·추론 실패, 잘못된 메타데이터, 기존 출력 폴더 보호, 예측기 로그 미노출을 확인했습니다.
 - 모든 검사 후 입력·결과 파일의 SHA-256을 다시 확인합니다. 후속 실행이 앞선 결과 파일을 바꾼 경우 성공 보고서 생성을 차단하는 회귀 테스트를 포함합니다.
 - 실행 파일을 직접 실행한 명시적 Mock 데모에서 3행·네 경로·저장 파일 재읽기와 보고서의 Mock 표시를 확인했습니다.
-- **학습된 실제 모델 추론은 모델 접근이 없어 미실행입니다.**
+- 초기 검증에서는 모델 접근이 없어 학습된 실제 모델 추론을 실행하지 않았습니다. 후속 실제 실행은 아래 기록과 구분합니다.
 
-## 실제 모델 접근이 준비되면
+## 다른 개발 환경에서 재현하기
 
 1. 모델 경로 또는 접근 가능한 예측기 factory를 확인합니다.
 2. 모델 담당이 명시한 학습 전처리·토큰화·6라벨 매핑과 로드 방법을 확인합니다.
 3. 위 명령을 실제 예측기로 실행하고 결과 파일과 보고서를 보관합니다.
 4. 웹 화면이 준비되면 같은 입력을 사용해 웹의 결과 표·다운로드와 비교합니다.
+
+## 최종 실제 모델 통합 검증 (2026-10-28)
+
+- PR #9가 병합된 main을 이 PR에 반영하고, README의 실제 모델 안내와 검증 실행기 안내를 모두 보존해 충돌을 해결했습니다. PR #8의 변경은 포함하지 않았습니다.
+- Windows / Python 3.14.3 / torch 2.12.0+cpu / transformers 4.57.6 / Streamlit 1.66.1에서 전체 **439 passed in 94.53s**, skip 없음. main의 424개와 검증 실행기 15개이며 실제 학습 가중치를 지정했습니다.
+- 실제 로컬 Aigent artifact와 `koemokit.taxonomy:create_taxonomy_predictor`를 사용해 공개 예제 3행의 **단건/배치 × CSV/JSON 네 CLI 경로를 모두 실행해 통과**했습니다. `--allow-mock`은 사용하지 않았습니다.
+- 보고서는 `status=passed`, `reported_model_type=real`, `allow_mock=false`, `performance_evaluation=false`입니다. `is_mock=False` 메타데이터만으로 출처를 추정한 것이 아니라 접근 가능한 실제 학습 가중치로 실행했습니다.
+- 모델 ID는 `klue-roberta-remind-coarse-v2@7f383c6802063777140abfa732eee57d8cec8b01eb526f72c152feb20ceb6f3c`, 라벨 버전은 `remind-coarse-v2`, 전처리 버전은 `aigent-5b67b78-nfc-whitespace-sep-128`입니다.
+- 실제 가중치 SHA-256: `a41985276024a5bd85fa8f3100701de3e257d699f8ea1d18653ee18314c33ab8`. 모델 revision·artifact별 해시와 전처리 비교는 [모델 검증 기록](taxonomy_verification.md)을 참고하세요.
+- 원문·ID·행 순서·추가 컬럼·라벨·모델 정보·점수와 JSON 통계를 확인했습니다. 단건/배치 CSV 해시가 같고, 단건/배치 JSON 해시도 같았습니다. 최종 보고서 생성 전 입력·모든 결과 파일의 해시가 유지되는지 확인했습니다.
+- 모델 가중치·인증 토큰·AI Hub 원본 데이터·로컬 결과 파일은 커밋하지 않았습니다.
+
+이 결과는 직접 작성한 소량 예제의 데이터 연동 확인입니다. 독립 시험 데이터의 Accuracy/Macro-F1, GPU/MPS, 최종 웹 화면에서 실제 파일 업로드·다운로드 클릭을 포함한 수동 검증은 별도입니다.
