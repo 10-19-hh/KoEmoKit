@@ -34,6 +34,8 @@ data/*
 !data/examples/**
 models/
 checkpoints/
+evaluation_runs/
+evaluation-private/
 *.pt
 *.pth
 *.ckpt
