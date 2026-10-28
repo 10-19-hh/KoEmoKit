@@ -10,18 +10,20 @@
 - 6개 감정 라벨의 기준과 평가 절차를 문서화합니다.
 - 기본 모델을 독립 시험 데이터로 평가한 뒤, 동일 라벨·동일 입력·동일 시험 데이터로 비교 가능한 후보를 벤치마크에 추가합니다.
 
-> 감정 라벨은 분노·기쁨·불안·당황·슬픔·무기력(`remind-coarse-v2`)을 유지합니다. MVP는 HS01·HS02와 선택적 HS03 대화 입력을 우선 지원할 계획이며, 단일 문장 분석은 별도 검증 대상입니다. 정식 평가 데이터는 출처와 분리 방법을 확정해야 합니다.
+> 감정 라벨과 ID 순서는 분노·기쁨·불안·당황·슬픔·무기력(`remind-coarse-v2`)입니다. 기본 입력은 같은 사용자의 필수 HS01·HS02와 선택 HS03 발화이며, 한 대화에 결과 한 건을 반환합니다. 실제 모델의 단일 문장 분석은 별도 검증 대상이며 웹에서는 비활성화되어 있습니다.
 
 `Aigent`는 기존 학습·추론 방법의 참고 자산입니다. `stage2-burnout-multilabel-v1`은 이번 MVP 범위에서 제외합니다. 새 fine-tuning은 기본 모델 연결과 평가 후 필요성을 판단합니다.
 
 ## 현재 구현 범위
 
-- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문장·대화 CSV의 분석·통계·CLI·CSV/JSON 저장, CSV 전용 웹 화면, 실제 taxonomy-v2 추론 어댑터·Factory, 자동 테스트, 모델 조사 문서.
-- 다음 작업: 팀 최종 웹 화면 통합, 실제 브라우저에서의 다운로드 수동 확인, 독립 시험 데이터 평가·동일 조건 모델 비교. 실제 모델의 합성 대화·CSV/웹 워크플로 추론은 검증 기록을 참고하세요.
+- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문장·대화 CSV의 분석·통계·CLI·CSV/JSON 저장, 통합 Streamlit UI, 실제 taxonomy-v2 추론 어댑터·Factory, 자동 테스트.
+- 평가 기반: 라벨링 가이드·공개 예제 35개, 학습 데이터 출처·분할·중복 검사, 모델·가중치 검증, 후보 데이터에 결합된 독립 평가 gate, 실제 정답·예측 쌍 공급을 구현했습니다.
+- 다음 작업: 실제 모델로 통합 웹 화면의 업로드·다운로드 수동 검증, 평가 지표·오류 분석 구현, 독립 시험 데이터 확보·평가, 동일 조건 모델 비교.
 - 문자열 CSV는 `id,text` 형식으로 공통 Mock 분석과 결과 저장까지 지원합니다.
 - 대화 CSV는 필수 `id,hs01,hs02`와 선택 `hs03`을 읽고 공통 대화 API의 단건·배치 분석과 결과 저장을 지원합니다. 대화 한 행에 결과 한 건을 붙이며 원문을 유지합니다.
-- 기존 `app/streamlit_app.py`는 기본 화면 단계입니다. 별도 HTTP API 서버는 아직 없습니다.
-- CSV 전용 웹 연동 화면은 `app/csv_app.py`로 실행합니다. 대화 CSV 업로드·분석·표·통계·CSV/JSON 다운로드와 서버 설정을 통한 예측기 교체를 지원합니다. [CSV 웹 화면 안내](docs/csv_web.md)
+- `app/streamlit_app.py`는 CSV 대화 분석을 포함한 통합 화면입니다. 대화 CSV 업로드·분석·표·통계·CSV/JSON 다운로드와 서버 설정을 통한 예측기 교체를 지원합니다. 단일 문장 분석 탭은 준비 중으로 표시하며 입력창과 버튼을 비활성화했습니다.
+- CSV 화면만 사용하려면 `app/csv_app.py`를 실행할 수 있습니다. [CSV 웹 화면 안내](docs/csv_web.md)
+- 별도 HTTP API 서버는 아직 없습니다.
 - 개발 계획과 담당별 산출물은 [진행 계획](docs/development_plan.md)에서 관리합니다.
 
 ## 기본 구조
@@ -39,23 +41,32 @@ KoEmoKit/
 
 ## 빠른 시작
 
-Python 3.10 이상을 권장합니다.
+Python 3.10 이상이 필요합니다. 아래는 프로젝트 루트에서 실행하는 Windows PowerShell 예제입니다.
 
-```bash
+```powershell
 python -m venv .venv
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
-pytest
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-웹 화면은 다음 명령으로 실행합니다.
+가상환경을 활성화하지 않고 해당 환경의 Python을 직접 사용합니다. macOS/Linux에서는 `.venv/bin/python`을 사용하세요. 실제 모델 관련 테스트에는 추가 의존성과 가중치 접근이 필요하며, 준비되지 않은 테스트는 skip될 수 있습니다.
+
+## 통합 Streamlit 웹 UI 실행
+
+설치에 사용한 가상환경에서 다음 명령을 실행합니다.
 
 ```bash
-streamlit run app/streamlit_app.py
+python -m streamlit run app/streamlit_app.py --server.address 127.0.0.1 --server.port 8501 --server.maxUploadSize 20
 ```
 
-CSV 업로드·다운로드 연결 화면은 다음 명령으로 실행합니다.
+Windows PowerShell에서 가상환경을 활성화하지 않았다면 `python` 대신 `.\.venv\Scripts\python.exe`를 사용합니다. 브라우저에서 `http://127.0.0.1:8501`을 열고 CSV 대화 분석 탭에서 파일을 올리거나 사이드바의 '예제로 시작'을 선택하세요.
+
+- 서버 Factory 설정이 없으면 개발용 Mock을 사용합니다. 화면과 결과 파일의 `is_mock`·`model_id`로 분석 유형을 확인할 수 있습니다.
+- 점수가 없는 값은 `—`, 검토 여부가 없는 값은 `미판정`으로 표시합니다. 분석기 설정·추론 오류가 발생하면 오류를 표시하며 Mock으로 자동 전환하지 않습니다.
+- 감정 분포는 예측 결과의 개수·비율이며 Accuracy나 Macro-F1이 아닙니다.
+- 단일 문장 분석 탭은 준비 중입니다. 현재 사용 가능한 입력은 대화 CSV입니다.
+
+CSV 전용 화면도 같은 설정으로 실행할 수 있습니다.
 
 ```bash
 python -m streamlit run app/csv_app.py --server.address 127.0.0.1 --server.port 8501 --server.maxUploadSize 20
@@ -103,30 +114,53 @@ UI 없이 CSV·CLI의 단건·배치 및 CSV/JSON 결과를 비교하는 실행 
 기본 패키지는 Mock만으로 동작합니다. 실제 추론은 모델 의존성을 설치하고 Hugging Face 비공개 저장소 접근 권한 또는 로컬 Aigent artifact가 있을 때만 가능합니다.
 
 ```powershell
-.\\.venv\\Scripts\\python.exe -m pip install -e ".[dev,model]"
-.\\.venv\\Scripts\\hf.exe auth login
-.\\.venv\\Scripts\\python.exe -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.taxonomy:create_taxonomy_predictor --batch --output taxonomy_results.csv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,model]"
+.\.venv\Scripts\hf.exe auth login
+.\.venv\Scripts\python.exe -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.taxonomy:create_taxonomy_predictor --batch --output taxonomy_results.csv
 ```
 
 로컬 artifact는 `KOEMOKIT_MODEL_PATH`로 지정하고, **상대 경로는 `KOEMOKIT_MODEL_SOURCE=local`로 명시**하거나 Python에서 `Path(...)`를 사용해 주세요. `KOEMOKIT_LOCAL_FILES_ONLY`는 네트워크 사용 여부를 제어하는 별도 설정으로, 모델 출처 지정과 다릅니다.
 
 ```powershell
 $env:KOEMOKIT_MODEL_SOURCE = "local"
-$env:KOEMOKIT_MODEL_PATH = ".\\models\\taxonomy-v2"
+$env:KOEMOKIT_MODEL_PATH = ".\models\taxonomy-v2"
 $env:KOEMOKIT_LOCAL_FILES_ONLY = "true"
 Remove-Item Env:KOEMOKIT_MODEL_REVISION -ErrorAction SilentlyContinue
-.\\.venv\\Scripts\\python.exe -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.taxonomy:create_taxonomy_predictor --batch --output local_results.json
+.\.venv\Scripts\python.exe -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.taxonomy:create_taxonomy_predictor --batch --output local_results.json
 ```
 
-Streamlit은 같은 모델 Factory를 `KOEMOKIT_PREDICTOR_FACTORY=koemokit.taxonomy:create_taxonomy_predictor`로 지정해 실행합니다. 실제 모델은 top-1 softmax 점수를 반환하지만, 이 점수는 보정된 정확도가 아니며 현재 Aigent의 confidence/margin 기권 정책은 적용되지 않습니다. 정식 시험셋의 성능 평가는 아직 별도 작업입니다.
+통합 Streamlit 화면에서 실제 모델을 사용하려면 서버 환경 변수로 Factory를 지정합니다. 아래 명령은 앞서 지정한 로컬 모델 설정을 그대로 사용합니다. Hub 모델을 사용할 때는 [어댑터 설정 안내](docs/taxonomy_adapter.md)를 따르세요.
+
+```powershell
+$env:KOEMOKIT_PREDICTOR_FACTORY = "koemokit.taxonomy:create_taxonomy_predictor"
+.\.venv\Scripts\python.exe -m streamlit run app/streamlit_app.py --server.address 127.0.0.1 --server.port 8501 --server.maxUploadSize 20
+```
+
+실제 모델은 top-1 softmax 점수를 반환합니다. 이 점수는 보정된 정확도가 아니며 현재 Aigent의 confidence/margin 기권 정책은 적용되지 않습니다. 별도 검토 정책이 없으면 `needs_review=None`을 유지합니다.
 
 [실제 어댑터 설치·설정·실행 안내](docs/taxonomy_adapter.md) · [합성 데이터 실제 추론 검증 기록](docs/taxonomy_verification.md)
+
+## 라벨링·평가 데이터와 현재 검증 범위
+
+- [라벨링 가이드](docs/labeling_guide.md)와 [직접 작성한 공개 대화 35개](data/examples/eval_dialogues.csv)는 동작 확인과 정성적 오류 분석용입니다. 정식 시험셋과 구분하며, 빈 정답인 상처·중립 사례를 다른 라벨로 임의 변환하지 않습니다. 현재 모델 API는 이런 입력의 자동 검토 판정을 보장하지 않습니다.
+- 평가 데이터 도구는 기존 Aigent의 원문·정확한 분할·모델 fingerprint·가중치 SHA-256을 대조하고 중복을 검사합니다. 새 후보의 provenance에 원본 CSV SHA-256을 요구하며, 독립 평가 gate를 후보 데이터셋 fingerprint에 결합합니다.
+- 기존 internal Test 4,993건은 실제 모델의 정답·예측 쌍을 공급한 `historical_replay`입니다. 새 독립 시험 성능으로 취급하지 않습니다. 공식 Validation 일부가 내부 Train에 포함돼 있어 공식 Validation 전체도 새 독립 Test로 사용할 수 없습니다.
+- 새 독립 Test 확보와 Accuracy·Macro-F1·Confusion Matrix 계산, 오류 분석 함수 연결은 남은 작업입니다. 과거 보고값이나 공개 예제의 성공을 현재 KoEmoKit의 정식 성능으로 표시하지 않습니다. gate 통과는 제출된 사용 이력 아래의 자격이며 이력의 완전성을 증명하지 않습니다.
+
+설치한 환경에서 실행 옵션을 확인할 수 있습니다. 실제 검증·예측에는 접근 권한이 있는 원문·분할 명세·모델 파일과 출력 경로가 필요합니다.
+
+```bash
+python examples/prepare_evaluation.py --help
+python examples/predict_evaluation.py --help
+```
+
+[평가 실행 절차·출력 계약](docs/evaluation_protocol.md) · [데이터 조사·검증 기록](docs/evaluation_data_audit.md)
 
 ## 데이터 주의사항
 
 - `data/examples/`에는 팀이 직접 작성했거나 재배포가 명확히 허용된 소량의 예제만 둡니다.
 - AI Hub 등 별도 약관이 있는 데이터의 원본, 가공본, 인증정보는 커밋하지 않습니다.
-- 정식 평가 데이터의 출처와 분리 방법은 팀 합의 후 문서화합니다.
+- 새 독립 시험 데이터는 출처·분리 절차·사용 이력을 확인한 뒤 평가합니다. 비공개 원문·분할 명세·평가 산출물은 공개 저장소에 올리지 않습니다.
 
 ## 라이선스
 
@@ -167,14 +201,3 @@ python -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-fo
 python -m koemokit.csv_cli summarize dialogue_results.csv --input-format dialogue
 python examples/dialogue_csv_demo.py
 ```
-## 통합 Streamlit 웹 UI 실행
-
-프로젝트 루트 디렉터리에서 다음 명령어를 실행합니다.
-
-```bash
-python -m streamlit run app/streamlit_app.py
-```
-
-통합 화면에서는 CSV 대화 분석을 사용할 수 있습니다. 단일 문장 분석은 현재 준비 중이며 입력창과 분석 버튼이 비활성화되어 있습니다.
-
-기본적으로 Mock 예측기를 사용합니다. 실제 모델을 사용하려면 서버 환경 변수 `KOEMOKIT_PREDICTOR_FACTORY`에 사용할 예측기 팩토리를 `모듈명:함수명` 형식으로 설정해야 합니다.
