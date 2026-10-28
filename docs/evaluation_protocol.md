@@ -32,6 +32,10 @@
 4. partition 사이의 profile ID, `(profile_id,talk_id)`, 정규화 내용 해시, 대화 전체·개별 발화 중복을 각각 집계합니다. raw talk ID만의 교집합은 별도 참고값입니다.
 5. 대화 키가 반복되어도 내용이 다른 경우를 별도로 집계합니다. 과거 시험셋 재현에서는 원래 행을 보존합니다. 중복을 제거하면 원래 모집단과 달라집니다.
 
+비공개 split의 최상위 13개 필드는 기준 커밋의 `private_split_assignment.py` 형식과 일치해야 합니다. `random_state`, `candidate_count`, `candidate_seed`, `evaluated_candidate_count`는 정수(bool 제외), `balance_score`는 유한한 비음수, `fallback_used`는 bool이어야 합니다. `group_split.py`의 후보 검색 범위(초기 200~1,000개, 필요 시 1,000개까지 확장)와 seed·평가 개수·fallback의 일관성을 확인하고, membership으로 클래스 분포·분할 크기·누락 클래스의 balance score를 재계산합니다(소수 12자리, 허용 오차 1e-12).
+
+모델 state/provenance에 위 선택 메타데이터가 실제 기록되어 있으면 명세와 모순되는 값을 거부합니다. 현재 실제 checkpoint는 `split_random_state`만 기록하므로 나머지 선택 필드를 모델 provenance의 필수 항목으로 만들지 않습니다. 정확한 membership fingerprint와 모델 run fingerprint 검증은 그대로 유지하지만, 그것이 미기록된 후보 검색 이력까지 증명하는 것은 아닙니다.
+
 원문 없는 metadata-only 검사에서는 대화·개별 발화 정규화 중복을 **null(미검사)**로 표시합니다. 0으로 대체하지 않습니다. 전체 대화 중복이 0이어도 개별 발화·유사 문장·동일 실제 사람의 중복이 없다는 뜻은 아닙니다. profile ID가 실제 개인을 식별하는지 별도로 입증하지 못했습니다.
 
 학습 코드의 한 실행에서 test를 마지막에 호출했다는 사실은 여러 실험 사이의 test 미사용을 증명하지 않습니다. 과거 test 출력·모델 비교·라벨 정책 변경 이후의 선택 이력과 별도 사전학습 오염까지 이 도구가 복원하지는 않습니다. `independence_verified`는 자동으로 true가 되지 않습니다.
@@ -83,6 +87,7 @@ CSV 필수 열: `id,hs01,hs02,label,profile_id,talk_id,official_split`; `hs03`�
 `examples/evaluation_candidate_provenance.template.json`을 private 위치에 복사해 데이터 담당자가 근거를 확인한 항목만 채웁니다. 기본 null은 미확인 상태이며 검사를 통과하지 않습니다.
 
 - dataset ID·라벨 버전·source reference·로컬 사용 권한 근거
+- 실제 후보 CSV 전체 원본 바이트의 소문자 SHA-256(`candidate_source_sha256`, 필수)
 - 비교 학습 inventory의 파일 SHA-256과 모델 run fingerprint
 - 학습·모델 선택·임계값 선택·이전 시험 사용 여부 및 확인 근거
 
@@ -93,6 +98,31 @@ python examples/prepare_evaluation.py --train-json $trainJson --validation-json 
 누수 비교는 확인한 학습·validation·기존 test inventory 전체와 수행합니다. 중복·미검사 항목·정답 클래스 누락·불명확한 사용 이력이 있으면 independent 모드가 차단됩니다. 개별 발화의 공통 문구도 검토 전에는 예외로 자동 허용하지 않는 보수적 검사입니다. 수동 문서의 미사용 주장만으로 과거 사용 이력을 기술적으로 증명할 수는 없습니다. 통과 결과는 `eligible_under_declared_history`이며 무조건적인 독립성 증명이 아닙니다.
 
 예측 명령은 같은 옵션에 `--purpose independent_test`를 추가해 `examples/predict_evaluation.py`로 실행합니다. candidate 모드는 CSV·dataset ID·provenance 세 인자를 함께 요구하며 eligibility 실패 시 모델 로딩 전에 차단합니다.
+
+### 후보 CSV와 gate의 결합 규칙
+
+`candidate_source_sha256`은 CSV를 바이너리 모드로 읽은 **전체 바이트**의 SHA-256입니다. BOM·CRLF/LF·인코딩·행 순서·추가 열의 변경도 다른 파일로 취급합니다. provenance의 값이 누락/null/64자리 소문자 16진수 이외/실제 바이트와 불일치하면 차단합니다. 다음 명령으로 확인한 값을 private provenance에 기록합니다.
+
+```powershell
+(Get-FileHash -LiteralPath evaluation-private/candidate.csv -Algorithm SHA256).Hash.ToLowerInvariant()
+```
+
+`candidate_fingerprint`는 원본 바이트 해시에 **준비된 데이터의 의미와 순서**까지 결합합니다. 직렬화 버전은 `koemokit-candidate-v1`이며 다음 객체를 `json.dumps(ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)`로 직렬화한 UTF-8 바이트의 SHA-256입니다. 경로·시각·운영체제 값은 넣지 않습니다.
+
+- 상위: `fingerprint_version`, `candidate_source_sha256`, `dataset_id`, `label_set_version`, `records`.
+- `records`: 준비된 전체 행의 입력 순서 배열. 각 객체는 `prepared_row_number`(1부터), `official_split`, `profile_id`, `talk_id`, `partition`, `label`, `text_sha256`, `raw_turns_sha256`.
+- `text_sha256`: 각 HS 발화를 NFC·공백 정규화한 뒤 ` [TURN] `으로 결합한 기존 Aigent 내용 해시. 저장된 내용 해시와 실제 대화가 다르면 거부합니다.
+- `raw_turns_sha256`: `[hs01, hs02, hs03]` 배열을 같은 JSON 규칙으로 해시합니다. 정규화로 사라지는 메모리상 발화 변경도 구분합니다. 공통 입력 타입이 보존하는 원래 문자열을 사용하며 HS03의 null과 빈 문자열도 구분합니다.
+
+레코드별 원문·ID·해시는 메모리 내 계산에만 쓰며 보고서에는 넣지 않습니다. 전체 원본 바이트 SHA와 전체 candidate fingerprint만 공개 가능한 집계 식별값으로 출력합니다. 파일 경로만 다른 동일 바이트·동일 dataset ID의 데이터는 같은 후보입니다.
+
+gate는 승인·차단 모두 `candidate_dataset_id`, `candidate_source_sha256`, `candidate_fingerprint`, `label_set_version`, `fingerprint_version`과 차단 사유를 기록합니다. 유효한 후보 자체를 식별할 수 없는 경우 해당 식별값은 null이고 승인은 거부됩니다. 기준 모델 run fingerprint·split 파일 SHA·실제 기준 가중치 SHA도 `reference_binding`으로 묶습니다.
+
+`validate_independent_test_gate()`는 승인 bool뿐 아니라 위 식별값을 현재 데이터에서 재계산한 값과 모두 비교합니다. CLI는 factory 호출 전에, `evaluation_predictions()`는 backend 접근·예측 전에 같은 검사를 수행합니다. 로드 시 보관한 CSV 경로를 내부에서만 사용하여 현재 파일 바이트도 다시 검사합니다. 완료 직전에도 검사해 추론 도중 파일이 바뀌면 성공 보고서를 반환하지 않습니다. 예측 CLI는 검증 실패 시 결과 파일을 만들지 않습니다. 준비 CLI는 차단 사유가 담긴 감사 보고서를 남기고 종료 코드 2를 반환할 수 있습니다.
+
+**다른 후보로 gate를 재사용할 수 없습니다.** 동일 dataset ID라도 CSV·대화·정답·준비 순서·그룹 정보가 바뀌면 provenance의 파일 해시를 갱신하고 gate를 다시 생성해야 합니다. `{"eligible_under_declared_history": true}`만으로는 실행되지 않습니다.
+
+gate는 서명된 승인 토큰이 아니며, 호출자가 Python 코드와 모든 메타데이터를 임의 조작하는 상황을 방어하지 않습니다. gate 통과는 인간이 제출한 사용 이력의 완전성을 증명하지 않으며 `independence_verified`는 계속 false입니다. 파일 검사는 원자적 잠금이 아니므로 실행 중 변경은 최종 재검사에서 보고서 생성을 거부하며 이미 수행된 예측을 되돌리지는 않습니다.
 
 ## 평가 담당자에게 공급하는 출력 계약
 

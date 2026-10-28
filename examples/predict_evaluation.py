@@ -2,7 +2,7 @@
 import sys
 
 from koemokit._console import configure_windows_stdio
-from koemokit.eval_dataset import EvaluationDataError
+from koemokit.eval_dataset import EvaluationDataError, validate_independent_test_gate
 from koemokit.eval_inference import evaluation_predictions
 from koemokit.taxonomy import create_taxonomy_predictor
 
@@ -18,8 +18,10 @@ def main(argv=None):
             raise EvaluationDataError("Existing outputs are not overwritten")
         reference, candidate, report = load_inputs(args)
         gate = report.get("candidate_gate")
-        if args.purpose == "independent_test" and (candidate is None or not gate["eligible_under_declared_history"]):
-            raise EvaluationDataError("Independent test has not been cleared")
+        if args.purpose == "independent_test":
+            if candidate is None:
+                raise EvaluationDataError("Independent test candidate is missing")
+            validate_independent_test_gate(candidate, gate, report["binding"])
         if not report["binding"]["raw_source_verified"]:
             raise EvaluationDataError("Raw source verification is required before loading a model")
         if args.purpose == "historical_replay" and candidate is not None:

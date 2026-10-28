@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import unicodedata
@@ -23,6 +24,7 @@ OFFICIAL_SPLITS = ("official_train", "official_validation")
 _HEX = re.compile(r"[0-9a-f]{64}")
 _OPAQUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 MAX_JSON_BYTES = 256 * 1024 * 1024
+CANDIDATE_FINGERPRINT_VERSION = "koemokit-candidate-v1"
 
 
 class EvaluationDataError(ValueError):
@@ -97,15 +99,19 @@ class EvaluationDataset:
     source_sha256: Mapping[str, str]
     source_count: int
     excluded_count: int = 0
+    candidate_path: Path | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
 class SplitAssignment:
     records: tuple[EvaluationRecord, ...] = field(repr=False)
     file_sha256: str
-    random_state: int = 42
-    candidate_count: int = 200
-    candidate_seed: int = 42
+    random_state: int
+    candidate_count: int
+    candidate_seed: int
+    balance_score: float
+    evaluated_candidate_count: int
+    fallback_used: bool
 
 
 def aigent_text_sha256(conversation: ConversationInput) -> str:
@@ -179,7 +185,92 @@ def load_evaluation_csv(path: str | Path, *, dataset_id: str) -> EvaluationDatas
             ))
         except (TypeError, ValueError, KeyError) as exc:
             raise EvaluationDataError(f"Evaluation CSV record {number} has invalid metadata or gold label") from exc
-    return EvaluationDataset(dataset_id, tuple(records), {"candidate_csv": hashlib.sha256(payload).hexdigest()}, len(rows))
+    return EvaluationDataset(dataset_id, tuple(records), {"candidate_csv": hashlib.sha256(payload).hexdigest()},
+                             len(rows), candidate_path=Path(path).resolve())
+
+
+def _canonical_sha256(payload) -> str:
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                                    separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def candidate_source_sha256(dataset: EvaluationDataset) -> str:
+    if not isinstance(dataset.source_sha256, Mapping) or set(dataset.source_sha256) != {"candidate_csv"}:
+        raise EvaluationDataError("A candidate CSV byte snapshot is required")
+    return _digest(dataset.source_sha256["candidate_csv"])
+
+
+def candidate_fingerprint(dataset: EvaluationDataset) -> str:
+    """Versioned canonical identity; paths, timestamps and platform are excluded.
+
+    Records stay in prepared order. Raw-turn hashes additionally catch changes
+    that NFC/whitespace normalization would erase. No private payload is emitted.
+    """
+    source = candidate_source_sha256(dataset)
+    dataset_id = _string(dataset.dataset_id, opaque=True)
+    if dataset_id != dataset.dataset_id or not dataset.records \
+            or dataset.source_count != len(dataset.records) or dataset.excluded_count != 0:
+        raise EvaluationDataError("Candidate dataset shape is inconsistent")
+    rows = []
+    for number, record in enumerate(dataset.records, 1):
+        if record.partition != "test" or record.label not in EMOTION_LABELS \
+                or not isinstance(record.conversation, ConversationInput):
+            raise EvaluationDataError("Candidate records are not complete test conversations")
+        text_digest = aigent_text_sha256(record.conversation)
+        if record.text_sha256 != text_digest:
+            raise EvaluationDataError("Candidate conversation and stored content digest disagree")
+        rows.append({"prepared_row_number": number, "official_split": _string(record.official_split),
+                     "profile_id": _string(record.profile_id), "talk_id": _string(record.talk_id),
+                     "partition": record.partition, "label": record.label, "text_sha256": text_digest,
+                     "raw_turns_sha256": _canonical_sha256([
+                         record.conversation.hs01, record.conversation.hs02, record.conversation.hs03])})
+    return _canonical_sha256({"fingerprint_version": CANDIDATE_FINGERPRINT_VERSION,
+                              "candidate_source_sha256": source, "dataset_id": dataset_id,
+                              "label_set_version": LABEL_SET_VERSION, "records": rows})
+
+
+def _verify_candidate_file_snapshot(dataset: EvaluationDataset) -> None:
+    if dataset.candidate_path is None or sha256_file(dataset.candidate_path) != candidate_source_sha256(dataset):
+        raise EvaluationDataError("Candidate CSV changed or its file snapshot is unavailable")
+
+
+def validate_independent_test_gate(dataset: EvaluationDataset, gate: Mapping | None,
+                                  binding: Mapping) -> None:
+    """Fail closed before backend loading/access; repeat at the inference boundary."""
+    if not isinstance(gate, Mapping) or gate.get("eligible_under_declared_history") is not True:
+        raise EvaluationDataError("Independent test eligibility has not been cleared")
+    source = candidate_source_sha256(dataset)
+    fingerprint = candidate_fingerprint(dataset)
+    if gate.get("candidate_dataset_id") != dataset.dataset_id \
+            or gate.get("candidate_source_sha256") != source \
+            or gate.get("candidate_fingerprint") != fingerprint \
+            or gate.get("label_set_version") != LABEL_SET_VERSION \
+            or gate.get("fingerprint_version") != CANDIDATE_FINGERPRINT_VERSION:
+        raise EvaluationDataError("Independent test gate does not match the candidate dataset")
+    reference = gate.get("reference_binding")
+    if not isinstance(reference, Mapping):
+        raise EvaluationDataError("Independent test gate reference binding is missing or invalid")
+    for key in ("run_fingerprint", "split_assignment_sha256", "reference_weights_sha256"):
+        if not isinstance(binding.get(key), str) or not _HEX.fullmatch(binding[key]) \
+                or reference.get(key) != binding[key]:
+            raise EvaluationDataError("Independent test gate does not match the reference binding")
+    _verify_candidate_file_snapshot(dataset)
+
+
+def _assignment_balance(records: Sequence[EvaluationRecord]) -> float:
+    """Aigent group_split._candidate_score, with a stable label iteration order."""
+    total = len(records)
+    overall = Counter(r.label for r in records)
+    score = 0.0
+    for partition, target in zip(PARTITIONS, (0.8, 0.1, 0.1)):
+        selected = [r for r in records if r.partition == partition]
+        counts = Counter(r.label for r in selected)
+        score += abs(len(selected) / total - target)
+        score += sum(abs(counts[label] / len(selected) - overall[label] / total)
+                     for label in EMOTION_LABELS if label in overall)
+        if target < 0.8:
+            score += len(set(overall) - set(counts)) * 0.05
+    return round(score, 12)
 
 
 def load_split_assignment(path: str | Path) -> SplitAssignment:
@@ -189,12 +280,28 @@ def load_split_assignment(path: str | Path) -> SplitAssignment:
             or data.get("contains_source_identifiers") is not True \
             or data.get("label_set_version") != LABEL_SET_VERSION:
         raise EvaluationDataError("Expected the private Aigent v2 split assignment")
+    if set(data) != {"version", "private", "contains_source_identifiers", "shareable", "label_set_version",
+                     "random_state", "candidate_count", "candidate_seed", "balance_score",
+                     "evaluated_candidate_count", "fallback_used", "records"}:
+        raise EvaluationDataError("Private split assignment metadata fields are invalid")
     rows = data.get("records")
     if not isinstance(rows, list) or not rows:
         raise EvaluationDataError("Split assignment must contain records")
-    for key in ("random_state", "candidate_count", "candidate_seed"):
-        if type(data.get(key)) is not int or (key == "candidate_count" and data[key] < 1):
+    for key in ("random_state", "candidate_count", "candidate_seed", "evaluated_candidate_count"):
+        if type(data.get(key)) is not int or (key in ("candidate_count", "evaluated_candidate_count") and data[key] < 1):
             raise EvaluationDataError("Split assignment selection parameters are invalid")
+    balance = data["balance_score"]
+    if type(balance) not in (int, float) or not math.isfinite(balance) or balance < 0 \
+            or type(data["fallback_used"]) is not bool:
+        raise EvaluationDataError("Split balance score or fallback flag is invalid")
+    # These relationships follow the fixed group_split.py search bounds.
+    initial_limit = min(max(data["candidate_count"], 200), 1000)
+    evaluated = 1000 if data["fallback_used"] else initial_limit
+    start_offset = initial_limit if data["fallback_used"] else 0
+    if data["evaluated_candidate_count"] != evaluated \
+            or (data["fallback_used"] and initial_limit == 1000) \
+            or not data["random_state"] + start_offset <= data["candidate_seed"] < data["random_state"] + evaluated:
+        raise EvaluationDataError("Split search metadata is contradictory")
     records = []
     for row in rows:
         if not isinstance(row, dict) or set(row) != {
@@ -208,7 +315,10 @@ def load_split_assignment(path: str | Path) -> SplitAssignment:
                                          _digest(row["text_sha256"]), row["partition"]))
     if len({r.key for r in records}) != len(records) or set(r.partition for r in records) != set(PARTITIONS):
         raise EvaluationDataError("Split assignment keys are duplicated or partitions are incomplete")
-    return SplitAssignment(tuple(records), digest, data["random_state"], data["candidate_count"], data["candidate_seed"])
+    if not math.isclose(float(balance), _assignment_balance(records), rel_tol=0, abs_tol=1e-12):
+        raise EvaluationDataError("Split balance score does not match its membership")
+    return SplitAssignment(tuple(records), digest, data["random_state"], data["candidate_count"],
+                           data["candidate_seed"], float(balance), data["evaluated_candidate_count"], data["fallback_used"])
 
 
 def exact_split_sha256(assignment: SplitAssignment) -> str:
@@ -246,6 +356,19 @@ def verify_model_binding(assignment: SplitAssignment, trainer_state: str | Path,
         raise EvaluationDataError("Checkpoint provenance does not match model config or taxonomy")
     if provenance.get("split_random_state") != assignment.random_state:
         raise EvaluationDataError("Split seed differs from checkpoint provenance")
+    selection = {key: getattr(assignment, key) for key in (
+        "random_state", "candidate_count", "candidate_seed", "balance_score", "evaluated_candidate_count", "fallback_used")}
+    # Only compare optional fields actually recorded; do not invent required provenance fields.
+    for recorded in (state, provenance):
+        for key, expected in selection.items():
+            if key not in recorded:
+                continue
+            value = recorded[key]
+            matches = (type(value) in (int, float) and math.isfinite(value)
+                       and math.isclose(value, expected, rel_tol=0, abs_tol=1e-12)) if key == "balance_score" \
+                else type(value) is type(expected) and value == expected
+            if not matches:
+                raise EvaluationDataError("Recorded split selection metadata contradicts the assignment")
     if provenance.get("annotation_revision") is not None:
         raise EvaluationDataError("Reviewed annotation overlays require a separate preparation adapter")
     weights = Path(model_config).parent / "model.safetensors"
@@ -254,9 +377,7 @@ def verify_model_binding(assignment: SplitAssignment, trainer_state: str | Path,
             "split_assignment_sha256": assignment.file_sha256,
             "trainer_state_sha256": state_sha, "model_config_sha256": config_sha,
             "reference_weights_sha256": sha256_file(weights) if weights.is_file() else None,
-            "split_parameters": {"random_state": assignment.random_state,
-                                 "candidate_count": assignment.candidate_count,
-                                 "candidate_seed": assignment.candidate_seed},
+            "split_parameters": selection,
             "raw_source_verified": False, "independence_verified": False}
 
 
@@ -330,6 +451,18 @@ def independent_test_gate(candidate: EvaluationDataset, reference: EvaluationDat
         raise EvaluationDataError("Candidate provenance must be an object")
     expected = {"used_for_training", "used_for_model_selection", "used_for_threshold_tuning", "previously_evaluated"}
     reasons = []
+    source = None
+    fingerprint = None
+    try:
+        source = candidate_source_sha256(candidate)
+        fingerprint = candidate_fingerprint(candidate)
+        _verify_candidate_file_snapshot(candidate)
+    except EvaluationDataError:
+        reasons.append("candidate_snapshot_or_prepared_records_invalid")
+    supplied_source = provenance.get("candidate_source_sha256")
+    if not isinstance(supplied_source, str) or not _HEX.fullmatch(supplied_source) \
+            or source is None or supplied_source != source:
+        reasons.append("candidate_source_sha256_missing_invalid_or_mismatched")
     if provenance.get("purpose") != "independent_test" or provenance.get("dataset_id") != candidate.dataset_id \
             or provenance.get("label_set_version") != LABEL_SET_VERSION:
         reasons.append("candidate_provenance_mismatch")
@@ -358,6 +491,13 @@ def independent_test_gate(candidate: EvaluationDataset, reference: EvaluationDat
     if {r.label for r in candidate.records} != set(EMOTION_LABELS):
         reasons.append("candidate_missing_classes")
     return {"eligible_under_declared_history": not reasons, "blocking_reasons": reasons,
+            "candidate_dataset_id": candidate.dataset_id if isinstance(candidate.dataset_id, str)
+            and _OPAQUE.fullmatch(candidate.dataset_id) else None,
+            "candidate_source_sha256": source, "candidate_fingerprint": fingerprint,
+            "label_set_version": LABEL_SET_VERSION, "fingerprint_version": CANDIDATE_FINGERPRINT_VERSION,
+            "reference_binding": {key: binding[key] if isinstance(binding.get(key), str)
+                                  and _HEX.fullmatch(binding[key]) else None for key in (
+                "run_fingerprint", "split_assignment_sha256", "reference_weights_sha256")},
             "history_verification": "human_attested_not_independently_proven",
             "independence_verified": False, "overlap_counts": overlaps,
             "candidate_provenance_sha256": digest}

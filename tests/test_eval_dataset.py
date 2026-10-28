@@ -57,6 +57,7 @@ def inputs(tmp_path):
         "version": 2, "private": True, "shareable": False, "contains_source_identifiers": True,
         "label_set_version": "remind-coarse-v2", "random_state": 42, "candidate_count": 200,
         "candidate_seed": 108, "records": rows,
+        "balance_score": 0.933333333333, "evaluated_candidate_count": 200, "fallback_used": False,
     })
     assignment = load_split_assignment(assignment_path)
     provenance = {"version": 1, "dataset_release_id": "synthetic-fixture-v1", "annotation_revision": None,
@@ -209,6 +210,7 @@ def candidate_inputs(tmp_path, reference, binding):
                                  label=label, profile_id=f"new-{i}", talk_id=f"new-{i}", official_split="new_collection"))
     candidate = load_evaluation_csv(path, dataset_id="new-fixture")
     proof = {"purpose": "independent_test", "dataset_id": candidate.dataset_id, "label_set_version": "remind-coarse-v2",
+             "candidate_source_sha256": candidate.source_sha256["candidate_csv"],
              "reference_model_run_fingerprint": binding["run_fingerprint"], "reference_inventory_sha256": binding["split_assignment_sha256"],
              "local_use_permission": "confirmed", "source_reference": "synthetic fixture only", "history_evidence": "test fixture",
              "used_for_training": False, "used_for_model_selection": False, "used_for_threshold_tuning": False, "previously_evaluated": False}

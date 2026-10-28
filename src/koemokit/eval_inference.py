@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from .api import predict_conversation
-from .eval_dataset import EvaluationDataError, EvaluationDataset, sha256_file
+from .eval_dataset import EvaluationDataError, EvaluationDataset, sha256_file, validate_independent_test_gate
 from .schema import EMOTION_LABELS, LABEL_SET_VERSION, Prediction
 from .taxonomy import TaxonomyPredictor
 
@@ -35,14 +35,14 @@ def evaluation_predictions(dataset: EvaluationDataset, predictor: TaxonomyPredic
     mode requires the separately checked provenance gate, and remains conditional
     on the supplied history. A MockPredictor is rejected before any call.
     """
+    if purpose == "independent_test":
+        validate_independent_test_gate(dataset, candidate_gate, binding)
     if not isinstance(predictor, TaxonomyPredictor) or not predictor.is_loaded:
         raise EvaluationDataError("Evaluation requires an explicitly loaded TaxonomyPredictor")
     if binding.get("raw_source_verified") is not True or binding.get("status") != "metadata_binding_matched":
         raise EvaluationDataError("Evaluation requires raw source and model membership verification")
     if purpose not in ("historical_replay", "independent_test"):
         raise EvaluationDataError("Select historical_replay or independent_test explicitly")
-    if purpose == "independent_test" and (not candidate_gate or candidate_gate.get("eligible_under_declared_history") is not True):
-        raise EvaluationDataError("Independent test eligibility has not been cleared")
     metadata = predictor.metadata
     if metadata.get("run_fingerprint") != binding.get("run_fingerprint") \
             or metadata.get("label_set_version") != LABEL_SET_VERSION:
@@ -82,6 +82,8 @@ def evaluation_predictions(dataset: EvaluationDataset, predictor: TaxonomyPredic
                      "model_id": result.model_id, "is_mock": False, "label_set_version": LABEL_SET_VERSION})
         if progress is not None and (done % 250 == 0 or done == len(selected)):
             progress(done, len(selected))
+    if purpose == "independent_test":
+        validate_independent_test_gate(dataset, candidate_gate, binding)
     return {"schema_version": 1, "purpose": purpose, "dataset_id": dataset.dataset_id,
             "source_sha256": dict(dataset.source_sha256), "created_at": datetime.now(timezone.utc).isoformat(),
             "model": safe_metadata, "binding": dict(binding), "label_order": list(EMOTION_LABELS),

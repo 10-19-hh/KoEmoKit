@@ -87,3 +87,30 @@ Aigent 학습 코드는 공식 두 파일을 합쳐 v2 정책을 적용하고, T
 private 예측 파일 SHA-256: `87bd011e593bc207bb99a683d0fb47e3a7376c2d5d3f5fabfce8f25c852365a7`. 원문·profile/talk ID·레코드별 내용 해시는 이 파일에 없으며, 파일 자체도 커밋하지 않았습니다. 예측 후 기준 가중치·정답 위치를 재대조했습니다. 추가한 사전 가중치 동일성 guard와 불일치 거부는 최종 회귀 테스트에서 검증했습니다. 같은 시험셋에 두 번째 전체 추론은 실행하지 않았습니다.
 
 **미완료:** 새로운 독립 Test 확보와 사용 이력 입증, 현재 KoEmoKit의 정식 성능 수치, 지표 담당 함수 연결. 과거 수치를 재현했다고 표시하지 않습니다. 이번에 실행한 것은 기존 시험셋의 실제 예측 공급이며 Accuracy/Macro-F1/Confusion Matrix 계산은 수행하지 않았습니다.
+
+## PR #10 보완: 후보 데이터와 독립 평가 gate 결합
+
+기준 main `d83a315`(PR #8 포함)을 기존 `feature/taxonomy-evaluation-data` 브랜치에 병합한 뒤 검증했습니다. 라벨링 가이드와 공개 예제 35개는 최신 main의 내용을 그대로 유지합니다. 위 508개 테스트와 4,993건 추론은 최초 구현 시의 기록이며, 아래는 gate 결합 보완 후의 검증입니다.
+
+| 확인 항목 | 보완 후 결과 |
+| --- | --- |
+| 후보 식별 | 전체 CSV 원본 바이트 SHA-256 + `koemokit-candidate-v1` fingerprint |
+| fingerprint 범위 | dataset ID·라벨 버전·전체 준비 순서·정답·Aigent 내용 SHA·원래 발화 배열 SHA·official split·profile/talk 키·partition |
+| 직렬화 | JSON `ensure_ascii=False`, `sort_keys=True`, `separators=(",", ":")`, `allow_nan=False`, UTF-8 후 SHA-256. 경로·실행 시각 제외 |
+| provenance 결합 | `candidate_source_sha256` 필수. 누락/null/형식 오류/실제 CSV와 불일치 차단 |
+| 실행 전 검증 | dataset ID·CSV SHA·재계산 fingerprint·라벨/직렬화 버전·기준 모델/명세/가중치 binding 전부 일치해야 함 |
+| 파일 변경 감지 | gate 생성, CLI factory 호출 전, 예측 함수 진입 및 완료 직전에 현재 파일 바이트 재검사 |
+| 집중 회귀 | **166 passed in 40.89s**: 기존 평가 검증 69개 + 새 gate/selection 검증 97개 |
+| 전체 pytest | **605 passed in 159.43s**, skip 없음. 실제 학습 모델 opt-in 테스트 포함 |
+| 패키징 | wheel 빌드 후 별도 target에 실제 설치. `python -I`로 설치본의 두 평가 모듈과 새 gate helper import, 소스 checkout 제외·torch 미로딩 확인 |
+| 변경 검사 | `git diff --check` 통과, 라벨링 가이드·공개 예제는 origin/main 대비 diff 없음 |
+
+새 테스트는 A→B gate 재사용, 같은 ID의 대화/정답/순서/그룹 정보 변경, gate 생성 후 파일 수정·삭제, provenance 해시 누락/null/형식 오류/불일치, BOM/개행 변경, gate fingerprint·버전·reference binding 변조, bool만 든 gate를 검사합니다. 각 mismatch를 API의 backend 접근 전과 CLI factory 전에서 모두 차단하고 결과 파일 미생성·원문/ID/경로/인증 문자열 미노출을 확인했습니다. 정상 조합의 예측 공급은 제어된 합성 double로 검사했으며 실제 독립 시험 성공으로 계산하지 않습니다. 실행 도중 파일 변경 시 성공 보고서를 거부하는 검사도 포함합니다.
+
+원본 Aigent private loader의 13개 메타데이터 필드와 후보 검색 코드를 대조했습니다. seed/count/evaluated count/fallback의 타입·범위·검색 일관성과 membership의 balance score를 검증합니다. 실제 명세의 `random_state=42`, `candidate_count=200`, `candidate_seed=108`, `evaluated_candidate_count=200`, `balance_score=0.15470457613`, `fallback_used=false`가 통과했습니다. 모델 provenance에 실제 존재하는 선택 필드는 모순을 거부하되, 현재 checkpoint에 없는 선택 필드를 추측해 필수화하지 않습니다.
+
+비공개 원문 58,268건→준비된 48,119건을 다시 대조해 강화된 split 검증과 정확한 membership·정답·모델/가중치 binding을 확인했습니다. 보관한 기존 historical 예측 4,993건의 모든 정답·행 위치·원본 source SHA·run fingerprint·가중치 SHA를 다시 확인했고 예측 파일의 전체 SHA도 그대로였습니다. **같은 Test 전체 추론을 반복하지 않았습니다.** 실제 모델 실행은 기존 opt-in의 2/3발화·전처리·CSV/웹 회귀로 확인했습니다. 전체 historical 실행기의 실제 Test 재추론은 이번 보완에서 미실행입니다.
+
+CSV 바이트 해시는 파일 자체를, candidate fingerprint는 그 파일과 준비된 평가 대상 전체를 함께 식별합니다. BOM·개행도 원본 바이트의 일부입니다. 다른 데이터셋으로 gate를 재사용할 수 없으며 CSV·정답을 변경하면 provenance를 갱신하고 gate를 다시 생성해야 합니다. private 원문·ID·레코드별 해시는 보고서나 커밋에 포함하지 않습니다.
+
+남은 한계는 독립 Test 확보·사용 이력의 완전성·미기록 모델 선택 이력입니다. gate 통과는 인간이 제출한 이력을 증명하지 않으며 `independence_verified=false`를 유지합니다. gate는 서명된 승인 토큰이 아니고 Python 호출자가 모든 입력을 위조하는 상황은 방어하지 않습니다. 파일 재검사는 원자적 잠금이 아니며 완료 전 변경을 발견하면 보고서만 거부합니다. 성능 지표를 추가하거나 새 성능 수치를 주장하지 않았습니다.
