@@ -167,3 +167,14 @@ python -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-fo
 python -m koemokit.csv_cli summarize dialogue_results.csv --input-format dialogue
 python examples/dialogue_csv_demo.py
 ```
+## 통합 Streamlit 웹 UI 실행
+
+프로젝트 루트 디렉터리에서 다음 명령어를 실행합니다.
+
+```bash
+python -m streamlit run app/streamlit_app.py
+```
+
+통합 화면에서는 CSV 대화 분석을 사용할 수 있습니다. 단일 문장 분석은 현재 준비 중이며 입력창과 분석 버튼이 비활성화되어 있습니다.
+
+기본적으로 Mock 예측기를 사용합니다. 실제 모델을 사용하려면 서버 환경 변수 `KOEMOKIT_PREDICTOR_FACTORY`에 사용할 예측기 팩토리를 `모듈명:함수명` 형식으로 설정해야 합니다.

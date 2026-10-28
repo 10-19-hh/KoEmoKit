@@ -1,4 +1,4 @@
-KoEmoKit integrated Streamlit UI.
+"""KoEmoKit integrated Streamlit UI."""
 
 import streamlit as st
 from csv_app import main as csv_main

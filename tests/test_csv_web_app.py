@@ -16,7 +16,8 @@ from koemokit.schema import LABEL_SET_VERSION, Prediction
 
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = ROOT / "app" / "csv_app.py"
+CSV_APP = ROOT / "app" / "csv_app.py"
+INTEGRATED_APP = ROOT / "app" / "streamlit_app.py"
 SAMPLE = ROOT / "data" / "examples" / "sample_dialogues.csv"
 FACTORY_ENV = "KOEMOKIT_PREDICTOR_FACTORY"
 
@@ -55,11 +56,15 @@ def configured_provider(monkeypatch):
     return module
 
 
-def start_app():
-    app = AppTest.from_file(APP, default_timeout=15).run()
+@pytest.fixture(params=[CSV_APP, INTEGRATED_APP], ids=["csv", "integrated"])
+def app_path(request):
+    return request.param
+
+
+def start_app(app_path):
+    app = AppTest.from_file(app_path, default_timeout=15).run()
     assert not app.exception
     return app
-
 
 def use_example(app):
     app.radio(key="csv_source").set_value("예제로 시작").run()
@@ -91,8 +96,8 @@ def upload(app, data, name="dialogues.csv"):
     return app
 
 
-def test_initial_upload_is_empty_and_explicitly_identifies_mock():
-    app = start_app()
+def test_initial_upload_is_empty_and_explicitly_identifies_mock(app_path):
+    app = start_app(app_path)
     assert app.radio(key="csv_source").value == "CSV 업로드"
     assert app.button(key="csv_analyze").disabled
     assert not report_exists(app)
@@ -101,7 +106,7 @@ def test_initial_upload_is_empty_and_explicitly_identifies_mock():
     assert not app.text_input
 
 
-def test_example_results_and_downloads_preserve_unknown_values(monkeypatch):
+def test_example_results_and_downloads_preserve_unknown_values(monkeypatch, app_path):
     downloads = []
     original = DeltaGenerator.download_button
 
@@ -110,7 +115,7 @@ def test_example_results_and_downloads_preserve_unknown_values(monkeypatch):
         return original(container, label, data, *args, **kwargs)
 
     monkeypatch.setattr(DeltaGenerator, "download_button", record_download)
-    app = analyze(use_example(start_app()))
+    app = analyze(use_example(start_app(app_path)))
     report = app.session_state["csv_report"]
     assert len(report.results) == 3
     assert [metric.value for metric in app.metric] == ["3", "0", "3"]
@@ -137,8 +142,8 @@ def test_example_results_and_downloads_preserve_unknown_values(monkeypatch):
     assert len(result_downloads(app)) == 2
 
 
-def test_configured_provider_runs_only_on_analyze_and_survives_download_reruns(configured_provider):
-    app = use_example(start_app())
+def test_configured_provider_runs_only_on_analyze_and_survives_download_reruns(configured_provider, app_path):
+    app = use_example(start_app(app_path))
     assert configured_provider.calls == []
     analyze(app)
     assert len(configured_provider.instances) == 1
@@ -157,8 +162,8 @@ def test_configured_provider_runs_only_on_analyze_and_survives_download_reruns(c
     assert len(configured_provider.calls) == 6
 
 
-def test_source_change_removes_old_results_and_downloads():
-    app = analyze(use_example(start_app()))
+def test_source_change_removes_old_results_and_downloads(app_path):
+    app = analyze(use_example(start_app(app_path)))
     app.radio(key="csv_source").set_value("CSV 업로드").run()
     assert not app.exception
     assert not report_exists(app)
@@ -166,8 +171,8 @@ def test_source_change_removes_old_results_and_downloads():
     assert app.button(key="csv_analyze").disabled
 
 
-def test_file_replacement_clears_results_and_invalid_input_cannot_call_model(configured_provider):
-    app = analyze(upload(start_app(), SAMPLE.read_bytes()))
+def test_file_replacement_clears_results_and_invalid_input_cannot_call_model(configured_provider, app_path):
+    app = analyze(upload(start_app(app_path), SAMPLE.read_bytes()))
     assert len(configured_provider.calls) == 3
     invalid = "id,hs01,hs02\ninvalid,첫 발화,\n".encode("utf-8-sig")
     upload(app, invalid)
@@ -178,9 +183,9 @@ def test_file_replacement_clears_results_and_invalid_input_cannot_call_model(con
     assert len(configured_provider.calls) == 3
 
 
-def test_changing_encoding_clears_report_and_cp949_upload_can_be_analyzed():
+def test_changing_encoding_clears_report_and_cp949_upload_can_be_analyzed(app_path):
     data = "id,hs01,hs02,hs03\n001,오늘 일이 끝났어.,마음이 기뻐.,\n".encode("cp949")
-    app = upload(start_app(), data)
+    app = upload(start_app(app_path), data)
     assert app.error
     assert app.button(key="csv_analyze").disabled
     app.selectbox(key="csv_encoding").select("CP949").run()
@@ -195,7 +200,7 @@ def test_changing_encoding_clears_report_and_cp949_upload_can_be_analyzed():
 
 
 @pytest.mark.parametrize("factory_spec", ["", "missing_web_provider:create", "no_colon"])
-def test_explicit_invalid_model_setting_never_falls_back_to_mock(monkeypatch, factory_spec):
+def test_explicit_invalid_model_setting_never_falls_back_to_mock(monkeypatch, factory_spec, app_path):
     mock_calls = []
 
     def record_mock(self, conversation):
@@ -204,7 +209,7 @@ def test_explicit_invalid_model_setting_never_falls_back_to_mock(monkeypatch, fa
 
     monkeypatch.setattr(MockPredictor, "predict_conversation", record_mock)
     monkeypatch.setenv(FACTORY_ENV, factory_spec)
-    app = use_example(start_app())
+    app = use_example(start_app(app_path))
     if not app.button(key="csv_analyze").disabled:
         app.button(key="csv_analyze").click().run()
     assert not app.exception
@@ -214,8 +219,8 @@ def test_explicit_invalid_model_setting_never_falls_back_to_mock(monkeypatch, fa
     assert mock_calls == []
 
 
-def test_server_factory_change_removes_existing_report_and_reloads_provider(monkeypatch, configured_provider):
-    app = analyze(use_example(start_app()))
+def test_server_factory_change_removes_existing_report_and_reloads_provider(monkeypatch, configured_provider, app_path):
+    app = analyze(use_example(start_app(app_path)))
     assert len(configured_provider.calls) == 3
     monkeypatch.setenv(FACTORY_ENV, "missing_web_provider:create")
     app.run()
@@ -231,7 +236,7 @@ def test_server_factory_change_removes_existing_report_and_reloads_provider(monk
 
 @pytest.mark.parametrize("failure_stage", ["factory", "prediction"])
 @pytest.mark.parametrize("error_type", [RuntimeError, ValueError])
-def test_model_failures_show_safe_error_and_never_publish_partial_results(configured_provider, failure_stage, error_type):
+def test_model_failures_show_safe_error_and_never_publish_partial_results(configured_provider, failure_stage, error_type, app_path):
     marker = "INTERNAL_ONLY_MODEL_FAILURE_C:/private/model/token"
 
     def fail(*args, **kwargs):
@@ -248,7 +253,7 @@ def test_model_failures_show_safe_error_and_never_publish_partial_results(config
             return provider
 
         configured_provider.create = create_failing_provider
-    app = use_example(start_app())
+    app = use_example(start_app(app_path))
     if not app.button(key="csv_analyze").disabled:
         app.button(key="csv_analyze").click().run()
     assert not app.exception
@@ -256,3 +261,14 @@ def test_model_failures_show_safe_error_and_never_publish_partial_results(config
     assert not report_exists(app)
     assert not result_downloads(app)
     assert marker not in "\n".join(error.value for error in app.error)
+
+def test_integrated_tabs_and_disabled_single_sentence():
+    app = start_app(INTEGRATED_APP)
+
+    assert [tab.label for tab in app.tabs] == [
+        "단일 문장 분석 · 준비 중",
+        "CSV 대화 분석",
+    ]
+    assert any("아직 지원하지 않습니다" in info.value for info in app.info)
+    assert app.text_area[0].disabled
+    assert app.button[0].disabled
