@@ -1,4 +1,5 @@
 """Offline contract tests with controlled ML doubles; no learned weights here."""
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -293,6 +294,43 @@ def test_no_argument_factory_uses_environment_and_is_web_compatible(backend, mon
     assert report.results[0]["is_mock"] is False  # controlled ML double, not learned-model evidence
     assert report.results[0]["needs_review"] is None
     assert report.summary["total"] == 1
+
+
+def test_explicit_local_source_rejects_missing_relative_directory(backend, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(TaxonomyLoadError, match="local model directory does not exist"):
+        TaxonomyPredictor("models/taxonomy-v2", source_kind="local").load()
+    backend.transformers.AutoConfig.from_pretrained.assert_not_called()
+
+
+def test_explicit_hub_source_is_unambiguous(backend, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "team" / "model").mkdir(parents=True)
+    result = TaxonomyPredictor("team/model", source_kind="hub").load()
+    assert result.metadata["source_kind"] == "hub"
+    assert backend.transformers.AutoConfig.from_pretrained.call_args.kwargs["local_files_only"] is False
+
+
+def test_invalid_source_kind_is_rejected():
+    with pytest.raises(ValueError, match="source_kind"):
+        TaxonomyPredictor(source_kind="unknown")
+
+
+def test_local_checkpoint_without_fingerprint_gets_weights_hash_identity(backend, tmp_path):
+    content = b"synthetic test weights; not a trained model"
+    (tmp_path / "model.safetensors").write_bytes(content)
+    backend.config.remind_run_fingerprint = None
+    result = TaxonomyPredictor(tmp_path).load()
+    expected = hashlib.sha256(b"model.safetensors" + bytes([0]) + content).hexdigest()
+    assert result.metadata["source_kind"] == "local"
+    assert result.metadata["weights_sha256"] == expected
+    assert result.predict_conversation(ConversationInput("가", "나")).model_id.endswith("sha256:" + expected)
+
+
+def test_local_checkpoint_without_fingerprint_or_safetensors_fails(backend, tmp_path):
+    backend.config.remind_run_fingerprint = None
+    with pytest.raises(TaxonomyLoadError, match="requires safetensors weights"):
+        TaxonomyPredictor(tmp_path).load()
 
 
 def test_empty_or_invalid_factory_settings_are_errors(backend, monkeypatch):
