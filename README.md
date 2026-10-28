@@ -16,8 +16,8 @@
 
 ## 현재 구현 범위
 
-- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문장·대화 CSV의 분석·통계·CLI·CSV/JSON 저장, CSV 전용 웹 화면, 자동 테스트, 모델 조사 문서.
-- 다음 작업: 팀 최종 웹 화면 통합, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
+- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문장·대화 CSV의 분석·통계·CLI·CSV/JSON 저장, CSV 전용 웹 화면, 실제 taxonomy-v2 추론 어댑터·Factory, 자동 테스트, 모델 조사 문서.
+- 다음 작업: 팀 최종 웹 화면 통합, 실제 브라우저에서의 다운로드 수동 확인, 독립 시험 데이터 평가·동일 조건 모델 비교. 실제 모델의 합성 대화·CSV/웹 워크플로 추론은 검증 기록을 참고하세요.
 - 문자열 CSV는 `id,text` 형식으로 공통 Mock 분석과 결과 저장까지 지원합니다.
 - 대화 CSV는 필수 `id,hs01,hs02`와 선택 `hs03`을 읽고 공통 대화 API의 단건·배치 분석과 결과 저장을 지원합니다. 대화 한 행에 결과 한 건을 붙이며 원문을 유지합니다.
 - 기존 `app/streamlit_app.py`는 기본 화면 단계입니다. 별도 HTTP API 서버는 아직 없습니다.
@@ -92,9 +92,34 @@ one = predict_conversation(conversation)
 many = predict_conversations([conversation])
 ```
 
-현재 대화 API도 mock이며 실제 모델 추론은 포함하지 않습니다. 자세한 타입·길이 제한·CSV 연결 방법은 [대화 API 공통 규격](docs/conversation_api.md)을 참고하세요.
+예측기를 지정하지 않은 대화 API 호출은 개발용 Mock을 사용합니다. 실제 모델은 아래 명시적 어댑터를 로드한 뒤 `predictor=`로 전달합니다. 자세한 타입·길이 제한·CSV 연결 방법은 [대화 API 공통 규격](docs/conversation_api.md)을 참고하세요.
 
 [API와 입력·오류 규칙](docs/api.md) · [기존 Aigent 모델과 비교 후보 검토](docs/model_review.md)
+
+
+## 실제 taxonomy-v2 모델 사용 (선택 설치)
+
+기본 패키지는 Mock만으로 동작합니다. 실제 추론은 모델 의존성을 설치하고 Hugging Face 비공개 저장소 접근 권한 또는 로컬 Aigent artifact가 있을 때만 가능합니다.
+
+```powershell
+.\\.venv\\Scripts\\python.exe -m pip install -e ".[dev,model]"
+.\\.venv\\Scripts\\hf.exe auth login
+.\\.venv\\Scripts\\python.exe -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.taxonomy:create_taxonomy_predictor --batch --output taxonomy_results.csv
+```
+
+로컬 artifact는 `KOEMOKIT_MODEL_PATH`로 지정하고, **상대 경로는 `KOEMOKIT_MODEL_SOURCE=local`로 명시**하거나 Python에서 `Path(...)`를 사용해 주세요. `KOEMOKIT_LOCAL_FILES_ONLY`는 네트워크 사용 여부를 제어하는 별도 설정으로, 모델 출처 지정과 다릅니다.
+
+```powershell
+$env:KOEMOKIT_MODEL_SOURCE = "local"
+$env:KOEMOKIT_MODEL_PATH = ".\\models\\taxonomy-v2"
+$env:KOEMOKIT_LOCAL_FILES_ONLY = "true"
+Remove-Item Env:KOEMOKIT_MODEL_REVISION -ErrorAction SilentlyContinue
+.\\.venv\\Scripts\\python.exe -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.taxonomy:create_taxonomy_predictor --batch --output local_results.json
+```
+
+Streamlit은 같은 모델 Factory를 `KOEMOKIT_PREDICTOR_FACTORY=koemokit.taxonomy:create_taxonomy_predictor`로 지정해 실행합니다. 실제 모델은 top-1 softmax 점수를 반환하지만, 이 점수는 보정된 정확도가 아니며 현재 Aigent의 confidence/margin 기권 정책은 적용되지 않습니다. 정식 시험셋의 성능 평가는 아직 별도 작업입니다.
+
+[실제 어댑터 설치·설정·실행 안내](docs/taxonomy_adapter.md) · [합성 데이터 실제 추론 검증 기록](docs/taxonomy_verification.md)
 
 ## 데이터 주의사항
 
