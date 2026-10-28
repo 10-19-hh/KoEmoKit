@@ -1,0 +1,15 @@
+{
+  "purpose": "independent_test",
+  "dataset_id": "new-private-test-v1",
+  "candidate_source_sha256": null,
+  "label_set_version": "remind-coarse-v2",
+  "source_reference": null,
+  "local_use_permission": "unreviewed",
+  "reference_model_run_fingerprint": null,
+  "reference_inventory_sha256": null,
+  "history_evidence": null,
+  "used_for_training": null,
+  "used_for_model_selection": null,
+  "used_for_threshold_tuning": null,
+  "previously_evaluated": null
+}
