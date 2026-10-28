@@ -40,12 +40,18 @@ from pathlib import Path
 predictor = TaxonomyPredictor(Path(r"C:\models\taxonomy-v2"), device="cpu").load()
 ```
 
+슬래시가 있는 문자열 상대 경로는 Hugging Face의 `owner/repo` ID와 모양이 같으므로 로컬임을 명시할 수 있습니다.
+
+```python
+predictor = TaxonomyPredictor("models/taxonomy-v2", source_kind="local").load()
+```
+
 | 배치 | 필요한 구조 |
 | --- | --- |
 | HF 형식 단일 폴더 | `config.json`, `model.safetensors`, 저장된 토크나이저 파일 |
 | Aigent artifact 루트 | `model/config.json`, `model/model.safetensors`, `tokenizer/` |
 
-artifact 루트의 `run_config.json`, `label_classes.json`이 있으면 함께 검증합니다. 로컬 경로에는 Hub revision을 지정하지 않습니다. 로컬은 항상 `local_files_only=True`이며, 잘못된 절대 경로나 `Path`를 Hub ID로 재시도하지 않습니다. `pytorch_model.bin`만 있는 배포본은 이 어댑터에서 지원하지 않습니다.
+artifact 루트의 `run_config.json`, `label_classes.json`이 있으면 함께 검증합니다. 로컬 경로에는 Hub revision을 지정하지 않습니다. 로컬은 항상 `local_files_only=True`이며, 잘못된 절대 경로나 `Path`를 Hub ID로 재시도하지 않습니다. `models/taxonomy-v2`처럼 슬래시가 포함된 문자열은 Hub의 `owner/repo` 형식과 구분하기 어려우므로 상대 경로는 `source_kind="local"` 또는 서버 변수 `KOEMOKIT_MODEL_SOURCE=local`을 권장합니다. 해당 경로가 없으면 원격 Hub로 재시도하지 않고 오류를 반환합니다. `source_kind="hub"`는 Hub ID를 명시적으로 선택하고, 기본값 `auto`는 기존 동작을 유지합니다. `pytorch_model.bin`만 있는 배포본은 이 어댑터에서 지원하지 않습니다.
 
 기본 장치는 CPU입니다. `device="cuda"` 또는 `"mps"`를 명시했는데 사용할 수 없으면 오류로 종료합니다. 모델은 `eval()`과 `torch.inference_mode()`로 실행하고, 같은 인스턴스의 로드·추론은 잠금으로 직렬화합니다. 공통 배치 API는 기존 계약대로 단건 메서드를 반복 호출합니다.
 
@@ -56,14 +62,16 @@ artifact 루트의 `run_config.json`, `label_classes.json`이 있으면 함께 �
 | 서버 환경 변수 | 기본값 / 의미 |
 | --- | --- |
 | `KOEMOKIT_MODEL_PATH` | 기본 Hub ID; 또는 로컬 artifact 디렉터리 |
+| `KOEMOKIT_MODEL_SOURCE` | `auto` (기본), `local`, `hub` 중 선택; 상대 로컬 경로는 `local` 권장 |
 | `KOEMOKIT_MODEL_REVISION` | 기본 모델은 위 고정 commit; 다른 Hub ID는 해당 저장소 기본 revision. 로컬에서는 설정 해제 |
 | `KOEMOKIT_MODEL_DEVICE` | `cpu`; `cuda`, `mps` 선택 가능 |
 | `KOEMOKIT_LOCAL_FILES_ONLY` | `false`; `true`이면 Hub도 캐시만 사용. 빈 값·다른 값은 오류 |
 
-로컬 모델을 쓰는 예시입니다. HF 기본 모델은 `KOEMOKIT_MODEL_PATH`를 설정하지 않아도 됩니다.
+로컬 모델을 쓰는 예시입니다. HF 기본 모델은 `KOEMOKIT_MODEL_PATH`를 설정하지 않아도 됩니다. `KOEMOKIT_MODEL_SOURCE`는 로컬/Hub **출처 구분**, `KOEMOKIT_LOCAL_FILES_ONLY`는 Hub를 사용할 때도 **네트워크 접속을 막는 옵션**으로 서로 다릅니다.
 
 ```powershell
 $env:KOEMOKIT_MODEL_PATH = "C:\models\taxonomy-v2"
+$env:KOEMOKIT_MODEL_SOURCE = "local"
 $env:KOEMOKIT_LOCAL_FILES_ONLY = "true"
 Remove-Item Env:KOEMOKIT_MODEL_REVISION -ErrorAction SilentlyContinue
 .\.venv\Scripts\python.exe -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.taxonomy:create_taxonomy_predictor --batch --output taxonomy_results.csv
@@ -92,7 +100,7 @@ $env:KOEMOKIT_PREDICTOR_FACTORY = "koemokit.taxonomy:create_taxonomy_predictor"
 
 ID 순서는 `0 분노 / 1 기쁨 / 2 불안 / 3 당황 / 4 슬픔 / 5 무기력`, 라벨 버전은 `remind-coarse-v2`입니다. config의 양방향 라벨 매핑·모델 유형·분류 방식·라벨 버전을 검사합니다. classifier 가중치가 누락되어 임의 초기화되거나 저장 구조가 맞지 않는 로드는 거부합니다. `trust_remote_code=False`, `use_safetensors=True`를 사용합니다. [공식 모델 로딩 문서](https://huggingface.co/docs/transformers/main_classes/model)
 
-`Prediction.text`는 **정규화 전 `conversation.text`**입니다. `is_mock=False`, `confidence`는 top-1 softmax 점수이며 보정된 정확도를 뜻하지 않습니다. `model_id`에는 모델 버전과 Hub commit 또는 로컬 run fingerprint를 기록합니다. 추가 provenance는 `metadata`로 제공합니다.
+`Prediction.text`는 **정규화 전 `conversation.text`**입니다. `is_mock=False`, `confidence`는 top-1 softmax 점수이며 보정된 정확도를 뜻하지 않습니다. `model_id`에는 모델 버전과 Hub commit 또는 로컬 run fingerprint를 기록합니다. 정상적인 로컬 taxonomy 체크포인트에 run fingerprint가 없다면 safetensors 파일을 읽어 결정적인 SHA-256 식별값을 생성합니다. 이 경우 파일 읽기 비용이 한 번 추가되며, 가중치 파일 자체가 없다면 로딩에 실패합니다. 사용한 source 종류와 필요한 해시 정보는 `metadata`로 제공합니다.
 
 기존 Aigent의 0.65 confidence·0.15 margin 기권 정책과 6개 확률은 현재 `Prediction` 계약에 들어 있지 않습니다. 이번에는 raw top-1을 유지하며 정책을 임의 적용하지 않습니다. 따라서 별도 검토 정책을 지정하지 않으면 CSV의 `needs_review=None`입니다. CLI의 `--review-threshold`는 점수만 보는 기존 기능이며 Aigent의 margin 정책 전체를 재현하는 기능은 아닙니다. 원본 API/팀원 출력 규격은 확장하지 않았습니다.
 
