@@ -146,7 +146,7 @@ python examples/csv_demo.py
 공통 `Prediction.label`을 CSV의 `emotion`으로 연결하고, `is_mock`, `model_id`,
 `label_set_version`을 결과에 함께 저장합니다. 미제공 점수와 미판정 검토 여부는
 `None`으로 유지합니다. 기존 `results.csv`에는 기본적으로 덮어쓰지 않습니다.
-실제 모델 및 웹 화면과의 최종 연결 확인은 별도로 필요합니다.
+대화 CSV의 실제 taxonomy-v2 예측기 연결은 선택 Factory를 통해 검증했으며, 최종 통합 웹 화면에서 파일 업로드·다운로드를 직접 조작하는 수동 확인은 별도입니다.
 
 Windows PowerShell에서는 가상환경을 활성화하지 않고 다음처럼 실행할 수 있습니다.
 CSV CLI와 데모는 Windows 실행 진입점에서 한글 출력을 UTF-8로 설정합니다.
