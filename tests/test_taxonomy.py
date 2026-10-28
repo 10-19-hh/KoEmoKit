@@ -316,6 +316,18 @@ def test_invalid_source_kind_is_rejected():
         TaxonomyPredictor(source_kind="unknown")
 
 
+def test_factory_selects_relative_local_directory_without_hub_fallback(backend, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "models" / "taxonomy-v2").mkdir(parents=True)
+    monkeypatch.setenv("KOEMOKIT_MODEL_PATH", "models/taxonomy-v2")
+    monkeypatch.setenv("KOEMOKIT_MODEL_SOURCE", "local")
+    predictor = create_taxonomy_predictor()
+    assert predictor.metadata["source_kind"] == "local"
+    assert backend.transformers.AutoConfig.from_pretrained.call_args.args == (
+        str(tmp_path / "models" / "taxonomy-v2"),
+    )
+
+
 def test_local_checkpoint_without_fingerprint_gets_weights_hash_identity(backend, tmp_path):
     content = b"synthetic test weights; not a trained model"
     (tmp_path / "model.safetensors").write_bytes(content)
