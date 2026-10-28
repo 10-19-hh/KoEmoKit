@@ -16,11 +16,12 @@
 
 ## 현재 구현 범위
 
-- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문장·대화 CSV의 분석·통계·CLI·CSV/JSON 저장, 자동 테스트, 모델 조사 문서.
-- 다음 작업: 웹 연동, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
+- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문장·대화 CSV의 분석·통계·CLI·CSV/JSON 저장, CSV 전용 웹 화면, 실제 taxonomy-v2 추론 어댑터·Factory, 자동 테스트, 모델 조사 문서.
+- 다음 작업: 팀 최종 웹 화면 통합, 실제 브라우저에서의 다운로드 수동 확인, 독립 시험 데이터 평가·동일 조건 모델 비교. 실제 모델의 합성 대화·CSV/웹 워크플로 추론은 검증 기록을 참고하세요.
 - 문자열 CSV는 `id,text` 형식으로 공통 Mock 분석과 결과 저장까지 지원합니다.
 - 대화 CSV는 필수 `id,hs01,hs02`와 선택 `hs03`을 읽고 공통 대화 API의 단건·배치 분석과 결과 저장을 지원합니다. 대화 한 행에 결과 한 건을 붙이며 원문을 유지합니다.
-- 웹 UI는 기본 화면 단계이며, HTTP 서버는 아직 없습니다.
+- 기존 `app/streamlit_app.py`는 기본 화면 단계입니다. 별도 HTTP API 서버는 아직 없습니다.
+- CSV 전용 웹 연동 화면은 `app/csv_app.py`로 실행합니다. 대화 CSV 업로드·분석·표·통계·CSV/JSON 다운로드와 서버 설정을 통한 예측기 교체를 지원합니다. [CSV 웹 화면 안내](docs/csv_web.md)
 - 개발 계획과 담당별 산출물은 [진행 계획](docs/development_plan.md)에서 관리합니다.
 
 ## 기본 구조
@@ -54,6 +55,12 @@ pytest
 streamlit run app/streamlit_app.py
 ```
 
+CSV 업로드·다운로드 연결 화면은 다음 명령으로 실행합니다.
+
+```bash
+python -m streamlit run app/csv_app.py --server.address 127.0.0.1 --server.port 8501 --server.maxUploadSize 20
+```
+
 ## 팀 작업 원칙
 
 1. `main`에 직접 커밋하지 않고, 작업별 브랜치를 만듭니다.
@@ -85,11 +92,35 @@ one = predict_conversation(conversation)
 many = predict_conversations([conversation])
 ```
 
-현재 대화 API도 mock이며 실제 모델 추론은 포함하지 않습니다. 자세한 타입·길이 제한·CSV 연결 방법은 [대화 API 공통 규격](docs/conversation_api.md)을 참고하세요.
+예측기를 지정하지 않은 대화 API 호출은 개발용 Mock을 사용합니다. 실제 모델은 아래 명시적 어댑터를 로드한 뒤 `predictor=`로 전달합니다. 자세한 타입·길이 제한·CSV 연결 방법은 [대화 API 공통 규격](docs/conversation_api.md)을 참고하세요.
 
 [API와 입력·오류 규칙](docs/api.md) · [기존 Aigent 모델과 비교 후보 검토](docs/model_review.md)
 
 UI 없이 CSV·CLI의 단건·배치 및 CSV/JSON 결과를 비교하는 실행 방법은 [실제 모델 연결 검증 안내](docs/model_integration_check.md)를 참고하세요. 실제 예측기와 가중치 접근이 있어야 실제 모델 통합 검증을 완료할 수 있습니다.
+
+## 실제 taxonomy-v2 모델 사용 (선택 설치)
+
+기본 패키지는 Mock만으로 동작합니다. 실제 추론은 모델 의존성을 설치하고 Hugging Face 비공개 저장소 접근 권한 또는 로컬 Aigent artifact가 있을 때만 가능합니다.
+
+```powershell
+.\\.venv\\Scripts\\python.exe -m pip install -e ".[dev,model]"
+.\\.venv\\Scripts\\hf.exe auth login
+.\\.venv\\Scripts\\python.exe -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.taxonomy:create_taxonomy_predictor --batch --output taxonomy_results.csv
+```
+
+로컬 artifact는 `KOEMOKIT_MODEL_PATH`로 지정하고, **상대 경로는 `KOEMOKIT_MODEL_SOURCE=local`로 명시**하거나 Python에서 `Path(...)`를 사용해 주세요. `KOEMOKIT_LOCAL_FILES_ONLY`는 네트워크 사용 여부를 제어하는 별도 설정으로, 모델 출처 지정과 다릅니다.
+
+```powershell
+$env:KOEMOKIT_MODEL_SOURCE = "local"
+$env:KOEMOKIT_MODEL_PATH = ".\\models\\taxonomy-v2"
+$env:KOEMOKIT_LOCAL_FILES_ONLY = "true"
+Remove-Item Env:KOEMOKIT_MODEL_REVISION -ErrorAction SilentlyContinue
+.\\.venv\\Scripts\\python.exe -m koemokit.csv_cli analyze data/examples/sample_dialogues.csv --input-format dialogue --factory koemokit.taxonomy:create_taxonomy_predictor --batch --output local_results.json
+```
+
+Streamlit은 같은 모델 Factory를 `KOEMOKIT_PREDICTOR_FACTORY=koemokit.taxonomy:create_taxonomy_predictor`로 지정해 실행합니다. 실제 모델은 top-1 softmax 점수를 반환하지만, 이 점수는 보정된 정확도가 아니며 현재 Aigent의 confidence/margin 기권 정책은 적용되지 않습니다. 정식 시험셋의 성능 평가는 아직 별도 작업입니다.
+
+[실제 어댑터 설치·설정·실행 안내](docs/taxonomy_adapter.md) · [합성 데이터 실제 추론 검증 기록](docs/taxonomy_verification.md)
 
 ## 데이터 주의사항
 
@@ -116,7 +147,7 @@ python examples/csv_demo.py
 공통 `Prediction.label`을 CSV의 `emotion`으로 연결하고, `is_mock`, `model_id`,
 `label_set_version`을 결과에 함께 저장합니다. 미제공 점수와 미판정 검토 여부는
 `None`으로 유지합니다. 기존 `results.csv`에는 기본적으로 덮어쓰지 않습니다.
-실제 모델 및 웹 화면과의 최종 연결 확인은 별도로 필요합니다.
+대화 CSV의 실제 taxonomy-v2 예측기 연결은 선택 Factory를 통해 검증했으며, 최종 통합 웹 화면에서 파일 업로드·다운로드를 직접 조작하는 수동 확인은 별도입니다.
 
 Windows PowerShell에서는 가상환경을 활성화하지 않고 다음처럼 실행할 수 있습니다.
 CSV CLI와 데모는 Windows 실행 진입점에서 한글 출력을 UTF-8로 설정합니다.

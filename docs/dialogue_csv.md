@@ -142,7 +142,7 @@ predictions = predict_conversations(conversations, predictor=MockPredictor())
 - 발화 결합·정규화·구분자·토큰화는 모델 어댑터에서 정의
 - 웹 업로드 → 입력 검사 → 공통 대화 분석 → 원문과 결과 저장의 전체 흐름
 
-CSV와 공통 대화 Mock 연결·결과 저장은 구현했습니다. 실제 모델 담당자가 `predict_conversation(ConversationInput)`을 제공하면 그 예측기를 `analyze_dialogue_rows()`에 전달해 같은 경로로 검증합니다. 실제 모델 로딩·학습 전처리는 모델 담당 범위이며, 웹 화면의 업로드부터 결과 다운로드까지는 웹 담당과 함께 통합 확인합니다.
+CSV와 공통 대화 Mock 연결·결과 저장은 구현했습니다. 실제 모델 담당자가 `predict_conversation(ConversationInput)`을 제공하면 그 예측기를 `analyze_dialogue_rows()`에 전달해 같은 경로로 검증합니다. 실제 모델 로딩·학습 전처리는 모델 담당 범위입니다. 별도 [CSV 웹 화면](csv_web.md)에서 업로드·분석·결과 다운로드 흐름을 제공하며, 웹 담당의 기존 화면 통합과 실제 모델 검증을 이어갑니다.
 
 ## 검증 기록
 
