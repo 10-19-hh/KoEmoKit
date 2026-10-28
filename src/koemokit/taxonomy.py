@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import hashlib
 import importlib
 import json
 import math
@@ -94,6 +95,24 @@ def _validate_sidecars(root: Path) -> dict[str, dict]:
     return sidecars
 
 
+def _local_weights_sha256(model_dir: Path) -> str:
+    """Identify local weights when an Aigent run fingerprint is unavailable."""
+    files = sorted(path for path in model_dir.glob("*.safetensors") if path.is_file())
+    if not files:
+        raise TaxonomyLoadError("Local model without a run fingerprint requires safetensors weights")
+    digest = hashlib.sha256()
+    try:
+        for path in files:
+            digest.update(path.name.encode("utf-8"))
+            digest.update(b"\x00")
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+    except OSError as exc:
+        raise TaxonomyLoadError("Could not identify local safetensors weights") from exc
+    return digest.hexdigest()
+
+
 class TaxonomyPredictor:
     """ConversationPredictor with explicit load(), eval(), and inference_mode().
 
@@ -104,7 +123,7 @@ class TaxonomyPredictor:
 
     def __init__(self, model_name_or_path: str | Path = DEFAULT_MODEL_ID, *,
                  revision: str | None = None, device: str = "cpu",
-                 local_files_only: bool = False) -> None:
+                 local_files_only: bool = False, source_kind: str = "auto") -> None:
         if not isinstance(model_name_or_path, (str, Path)) or not str(model_name_or_path).strip():
             raise ValueError("Provide a Hub model ID or local model directory")
         if revision is not None and (not isinstance(revision, str) or not revision.strip()):
@@ -113,10 +132,13 @@ class TaxonomyPredictor:
             raise ValueError("device must be cpu, cuda, or mps")
         if type(local_files_only) is not bool:
             raise TypeError("local_files_only must be bool")
+        if source_kind not in ("auto", "local", "hub"):
+            raise ValueError("source_kind must be auto, local, or hub")
         self._source = str(model_name_or_path)
         self._revision = revision or (DEFAULT_REVISION if self._source == DEFAULT_MODEL_ID else None)
         self._device = device
         self._local_only = local_files_only
+        self._source_kind = source_kind
         self._explicit_path = isinstance(model_name_or_path, Path)
         self._model = self._tokenizer = self._torch = None
         self._metadata: dict[str, object] = {}
@@ -138,9 +160,14 @@ class TaxonomyPredictor:
             if self.is_loaded:
                 return self
             root = Path(self._source).expanduser()
-            local = root.is_dir()
-            if not local and (self._explicit_path or root.is_absolute()
-                              or self._source.startswith((".", "~")) or "\\" in self._source):
+            local = root.is_dir() if self._source_kind == "auto" else self._source_kind == "local"
+            if local and not root.is_dir():
+                raise TaxonomyLoadError("The local model directory does not exist")
+            looks_like_local_path = (self._explicit_path or root.is_absolute()
+                                     or self._source.startswith((".", "~")) or "\\" in self._source)
+            if not local and looks_like_local_path:
+                if self._source_kind == "hub":
+                    raise TaxonomyLoadError("Hub source cannot be a local filesystem path")
                 raise TaxonomyLoadError("The local model directory does not exist")
             if local and self._revision is not None:
                 raise TaxonomyLoadError("revision applies to Hub IDs, not local artifacts")
@@ -197,6 +224,9 @@ class TaxonomyPredictor:
                 _validate_config(model.config)
                 model.to(self._device)
                 model.eval()
+                weights_sha256 = (_local_weights_sha256(model_source)
+                                  if local and not getattr(config, "remind_run_fingerprint", None)
+                                  else None)
             except TaxonomyLoadError:
                 raise
             except Exception as exc:
@@ -204,7 +234,9 @@ class TaxonomyPredictor:
                     "Could not load taxonomy model/tokenizer. Check access, revision, local files, and dependencies."
                 ) from exc
             self._metadata = {
-                "source": self._source, "revision": None if local else resolved or self._revision,
+                "source": self._source, "source_kind": "local" if local else "hub",
+                "revision": None if local else resolved or self._revision,
+                "weights_sha256": weights_sha256,
                 "model_version": config.remind_model_version,
                 "run_fingerprint": getattr(config, "remind_run_fingerprint", None),
                 "label_set_version": LABEL_SET_VERSION, "preprocessing_version": PREPROCESSING_VERSION,
@@ -236,7 +268,9 @@ class TaxonomyPredictor:
             except Exception as exc:
                 raise TaxonomyInferenceError("Taxonomy inference failed; no replacement model was used") from exc
             winner = max(range(6), key=probabilities.__getitem__)
-            identity = self._metadata["revision"] or self._metadata["run_fingerprint"]
+            identity = (self._metadata["revision"] or self._metadata["run_fingerprint"]
+                        or (f"sha256:{self._metadata['weights_sha256']}"
+                            if self._metadata["weights_sha256"] else None))
             model_id = self._metadata["model_version"] + (f"@{identity}" if identity else "")
             return Prediction(text=conversation.text, label=EMOTION_LABELS[winner],
                               confidence=probabilities[winner], model_id=model_id,
@@ -252,4 +286,5 @@ def create_taxonomy_predictor() -> TaxonomyPredictor:
         os.environ.get("KOEMOKIT_MODEL_PATH", DEFAULT_MODEL_ID),
         revision=os.environ.get("KOEMOKIT_MODEL_REVISION"),
         device=os.environ.get("KOEMOKIT_MODEL_DEVICE", "cpu"), local_files_only=local == "true",
+        source_kind=os.environ.get("KOEMOKIT_MODEL_SOURCE", "auto"),
     ).load()
