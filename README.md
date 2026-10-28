@@ -16,11 +16,12 @@
 
 ## 현재 구현 범위
 
-- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문장·대화 CSV의 분석·통계·CLI·CSV/JSON 저장, 자동 테스트, 모델 조사 문서.
-- 다음 작업: 웹 연동, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
+- 구현: 문자열·대화 Python API, 결정적 Mock, 입력 검증, 문장·대화 CSV의 분석·통계·CLI·CSV/JSON 저장, CSV 전용 웹 화면, 자동 테스트, 모델 조사 문서.
+- 다음 작업: 팀 최종 웹 화면 통합, 실제 taxonomy 모델 어댑터, 실제 추론 통합 테스트.
 - 문자열 CSV는 `id,text` 형식으로 공통 Mock 분석과 결과 저장까지 지원합니다.
 - 대화 CSV는 필수 `id,hs01,hs02`와 선택 `hs03`을 읽고 공통 대화 API의 단건·배치 분석과 결과 저장을 지원합니다. 대화 한 행에 결과 한 건을 붙이며 원문을 유지합니다.
-- 웹 UI는 기본 화면 단계이며, HTTP 서버는 아직 없습니다.
+- 기존 `app/streamlit_app.py`는 기본 화면 단계입니다. 별도 HTTP API 서버는 아직 없습니다.
+- CSV 전용 웹 연동 화면은 `app/csv_app.py`로 실행합니다. 대화 CSV 업로드·분석·표·통계·CSV/JSON 다운로드와 서버 설정을 통한 예측기 교체를 지원합니다. [CSV 웹 화면 안내](docs/csv_web.md)
 - 개발 계획과 담당별 산출물은 [진행 계획](docs/development_plan.md)에서 관리합니다.
 
 ## 기본 구조
@@ -52,6 +53,12 @@ pytest
 
 ```bash
 streamlit run app/streamlit_app.py
+```
+
+CSV 업로드·다운로드 연결 화면은 다음 명령으로 실행합니다.
+
+```bash
+python -m streamlit run app/csv_app.py --server.address 127.0.0.1 --server.port 8501 --server.maxUploadSize 20
 ```
 
 ## 팀 작업 원칙
