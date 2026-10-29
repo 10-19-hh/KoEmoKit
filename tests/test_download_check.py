@@ -11,8 +11,8 @@ import sys
 import pytest
 
 from koemokit import download_check as check
-from koemokit.csv_io import csv_bytes
-from koemokit.dialogue_batch import dialogue_results_json_bytes
+from koemokit.csv_io import CSVValidationError, csv_bytes
+from koemokit.dialogue_batch import dialogue_results_json_bytes, read_dialogue_results_csv
 from koemokit.schema import EMOTION_LABELS, LABEL_SET_VERSION
 from koemokit.web_workflow import analyze_dialogue_upload, load_conversation_predictor
 
@@ -81,6 +81,71 @@ def test_valid_exports_keep_provenance_claims_separate(files):
     text = json.dumps(report, ensure_ascii=False)
     assert "친구" not in text and "test-fixture-only" not in text
     assert str(files["input"].parent) not in text
+
+
+@pytest.fixture(scope="module")
+def large_csv_files(tmp_path_factory):
+    """Keep each cell valid while prediction columns cross the 20 MiB limit."""
+    directory = tmp_path_factory.mktemp("large-downloads")
+    paths = dict(zip(check.ARTIFACT_ROLES, [directory / name for name in
+                     ("input.csv", "cli.csv", "cli.json", "web.csv", "web.json")]))
+    original = [{"id": f"{index:05d}", "hs01": "a" * 1000, "hs02": "b" * 1000}
+                for index in range(10_400)]
+    results = [{**row, "emotion": "기쁨", "confidence": 0.8,
+                "needs_review": False, "model_id": "test-fixture-only",
+                "is_mock": False, "label_set_version": LABEL_SET_VERSION}
+               for row in original]
+    paths["input"].write_bytes(csv_bytes(original))
+    for kind, payload in (("csv", csv_bytes(results)),
+                          ("json", dialogue_results_json_bytes(results))):
+        for prefix in ("cli", "web"):
+            paths[f"{prefix}_{kind}"].write_bytes(payload)
+    return paths
+
+
+def test_results_above_20_mib_pass_all_csv_reads_and_write_report(large_csv_files):
+    paths = large_csv_files
+    default_limit = 20 * 1024 * 1024
+    assert paths["input"].stat().st_size <= default_limit
+    for role in ("cli_csv", "web_csv"):
+        assert default_limit < paths[role].stat().st_size < check.MAX_FILE_BYTES
+        # Ordinary callers retain the original default rather than a global increase.
+        with pytest.raises(CSVValidationError, match="파일 크기"):
+            read_dialogue_results_csv(paths[role])
+    assert all(paths[role].stat().st_size <= check.MAX_FILE_BYTES
+               for role in check.ARTIFACT_ROLES)
+    report_path = paths["input"].parent / "report.json"
+    assert check.main(arguments(paths, report_path)) == 0
+    report = json.loads(report_path.read_bytes())
+    assert report["status"] == "passed"
+    assert report["rows"] == 10_400
+    assert set(report["sha256"]) == set(check.ARTIFACT_ROLES)
+
+
+@pytest.mark.parametrize("role", check.ARTIFACT_ROLES)
+def test_file_above_64_mib_is_rejected_without_report(files, tmp_path, capsys, role):
+    with files[role].open("r+b") as stream:
+        stream.truncate(check.MAX_FILE_BYTES + 1)
+    report = tmp_path / "oversized-report.json"
+    assert check.main(arguments(files, report)) == 2
+    captured = capsys.readouterr()
+    assert "64 MiB" in captured.err
+    assert "파일 대조 통과" not in captured.out
+    assert not report.exists()
+
+
+def test_original_above_20_mib_is_rejected_without_report(files, tmp_path, capsys):
+    # Blank physical lines leave valid CSV data, but still count toward its limit.
+    limit = 20 * 1024 * 1024
+    with files["input"].open("ab") as stream:
+        stream.write(b"\n" * (limit + 1 - files["input"].stat().st_size))
+    assert limit < files["input"].stat().st_size < check.MAX_FILE_BYTES
+    report = tmp_path / "oversized-input-report.json"
+    assert check.main(arguments(files, report)) == 2
+    captured = capsys.readouterr()
+    assert "원본 입력" in captured.err
+    assert "파일 대조 통과" not in captured.out
+    assert not report.exists()
 
 
 @pytest.mark.parametrize("role", check.ARTIFACT_ROLES[1:])

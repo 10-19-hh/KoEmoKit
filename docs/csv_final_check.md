@@ -2,22 +2,28 @@
 
 ## 목적과 현재 완료 범위
 
-최종 통합 화면에서 내려받은 CSV·JSON이 같은 입력·모델로 실행한 CLI 결과와 일치하는지 확인합니다. 기존 데이터 처리, 모델 어댑터, UI 코드는 변경하지 않습니다. 비교 도구와 테스트는 Python으로 작성했습니다.
+최종 통합 화면에서 내려받은 CSV·JSON이 같은 입력·모델로 실행한 CLI 결과와 일치하는지 확인합니다. 비교 도구와 테스트는 Python으로 작성했습니다. PR #13의 크기 제한 수정은 공통 결과 로더의 선택적 한도 인수와 대조 도구의 한도 전달을 추가하며, 모델 어댑터와 UI 구현은 유지합니다.
 
 `python -m koemokit.download_check`는 **이미 생성된 파일 다섯 개를 비교하는 도구**입니다. 모델을 실행하거나 브라우저를 조작하지 않으며, 파일이 실제로 어떤 실행에서 생성되었는지는 별도 기록으로 확인해야 합니다.
 
 | 검증 단계 | 이번 확인 |
 |---|---|
-| 최신 기준 코드 확인 | main `26910dc8774a0e8dc7d627651e1141c4816082d9`의 CSV/API/웹 처리 함수 사용. 가져온 14개 파일을 Git blob SHA와 대조 |
+| 최신 기준 코드 확인 | PR #13 기존 head `533b428ed61ab28b9df0f9702fd2b5e41851e908`의 전체 70개 파일을 Git blob SHA와 대조 후 수정 |
 | 기존 웹 업로드·다운로드 처리 함수 회귀 | `tests/test_web_workflow.py` 28개 통과 |
-| 새 파일 대조 도구 | `tests/test_download_check.py` 84개 통과 |
+| 파일 대조 도구 | `tests/test_download_check.py` 91개 통과 (크기 제한 회귀 7개 추가) |
+| 공통 결과 로더 | `tests/test_dialogue_batch.py` 50개 통과 (한도·기존 옵션·스트림 호환성 11개 추가) |
+| 전체 회귀 테스트 | 718개 통과, 모델 관련 4개 생략. Streamlit 내부 pandas 경고 18건 |
 | CLI와 웹 처리 함수 결과 대조 | 공통 Mock으로 UTF-8/BOM·CP949, 단건·배치 × CSV·JSON 확인 |
-| 기존 공개 예제 3행 | 네 CLI 경로와 `analyze_dialogue_upload()` 결과 파일 비교 통과 |
+| 기존 공개 예제 3행 | 초기 PR에서 네 CLI 경로와 `analyze_dialogue_upload()` 비교 통과. 이번 별도 예제 재실행 범위에는 포함하지 않음 |
 | 실제 브라우저 파일 선택·버튼·다운로드 클릭 | 이번 실행에서는 확인하지 않음 |
 | 실제 학습 모델로 최종 통합 화면 실행 | 이번 실행에서는 확인하지 않음 |
-| 전체 pytest·패키지 설치·Windows 실행 | 이번 실행에서는 확인하지 않음 |
+| 패키지 설치 | 기존 가상환경을 사용하고 검증 소스의 `src`를 `PYTHONPATH`로 지정 |
 
-검증 환경: **Linux / Python 3.13.5 / pytest 9.0.2**. 집중 테스트는 **112 passed in 8.34s**입니다. 모델 가중치와 인증된 모델 접근, Streamlit 실행환경이 준비되지 않아 실모델·브라우저 전체 검증은 완료로 처리하지 않았습니다. 의존성 설치도 이 환경에서 완료되지 않았습니다. 소스 경로를 `PYTHONPATH`로 지정하여 위 두 테스트 파일을 실행했습니다. 기존 PR #7의 실모델 검증 기록은 별도 과거 기록이며 이번에 재실행한 결과가 아닙니다.
+크기 제한 수정의 재검증 환경은 **Windows / Python 3.11.9 / pytest 9.1.1**입니다. 집중 테스트 세 파일은 **169 passed in 30.53s**입니다. 원본 20,883,216바이트에서 예측·메타데이터를 추가한 결과 CSV 21,486,483바이트(10,400행)로 기존 실패를 재현한 뒤 수정 후 성공과 보고서 생성을 확인했습니다. 신규 경계 테스트는 18개입니다. 각 파일 역할의 64 MiB 초과 및 원본 20 MiB 초과 시 실패 종료와 보고서 미생성도 확인했습니다.
+
+전체 테스트는 **718 passed, 4 skipped, 18 warnings in 207.16s**입니다. `torch`·`transformers` 미설치로 체크포인트 테스트 3개, 학습 가중치 경로 미지정으로 실모델 테스트 1개가 생략됐습니다. 경고는 기존 Streamlit 내부의 pandas API 사용에서 발생했습니다. 이번 실행의 범위·명령·크기 및 결과는 [JSON 기록](verification/csv_size_limit_20261029.json)과 [텍스트 기록](verification/csv_size_limit_20261029.txt)에 보관합니다.
+
+초기 PR 작성 시 Linux의 집중 테스트 112개 기록은 `docs/verification/csv_final_check_20261029.*`에 과거 실행 기록으로 보존합니다. 기존 PR #7의 실모델 검증도 별도 과거 기록입니다. 이번 합성 데이터 검증은 실제 학습 모델·브라우저 수행의 증거로 사용하지 않습니다.
 
 ## 대조 규칙
 
@@ -68,7 +74,16 @@ $check = Join-Path $env:TEMP "koemokit-web-final-001"
 .\.venv\Scripts\python.exe -m koemokit.download_check --input "$check\input.csv" --cli-csv "$check\batch.csv" --cli-json "$check\batch.json" --web-csv "$check\web.csv" --web-json "$check\web.json" --report "$check\web_comparison.json"
 ```
 
-실제 모델 검증에서는 `--allow-mock`을 붙이지 않습니다. 원본이 CP949라면 `--input-encoding cp949`를 지정합니다. 성공 종료코드는 0, 실패는 2입니다. 실패한 실행에서는 새 성공 보고서가 생성되지 않습니다. CSV 읽기는 기존 모듈의 크기·행 수 제한도 적용됩니다.
+실제 모델 검증에서는 `--allow-mock`을 붙이지 않습니다. 원본이 CP949라면 `--input-encoding cp949`를 지정합니다. 성공 종료코드는 0, 실패는 2입니다. 실패한 실행에서는 새 성공 보고서가 생성되지 않습니다. 원본 CSV는 최대 **20 MiB**, 각 결과 CSV·JSON은 최대 **64 MiB**입니다. 결과 CSV의 원문 검사와 자료형 복원에도 동일한 64 MiB 제한이 적용됩니다. CSV 행 수 제한은 기존 100,000행이며, 한도와 같은 크기는 허용하고 초과한 파일은 거부합니다.
+
+윤서님은 명령 직후 종료코드를 확인하고 보고서를 읽으면 됩니다. 보고서 경로는 실행마다 새 이름을 사용합니다.
+
+```powershell
+$LASTEXITCODE  # 0이면 파일 대조 통과, 2이면 실패
+Get-Content -Raw -Encoding utf8 "$check\web_comparison.json" | ConvertFrom-Json | Format-List
+```
+
+`status=passed`, `rows`와 `sha256`의 다섯 파일 항목을 확인합니다. 파일을 바꿨다면 새 보고서 경로로 다시 대조합니다. 기존 성공 보고서는 실패한 재실행에서도 보존되므로, 파일이 존재한다는 사실만으로 최신 실행의 성공을 판단하지 않습니다.
 
 ### 4. 사람이 확인한 항목 별도 기록
 
@@ -88,9 +103,11 @@ $check = Join-Path $env:TEMP "koemokit-web-final-001"
 ## 테스트 재실행과 변경 범위
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_web_workflow.py tests/test_download_check.py
+$env:PYTHONPATH = (Resolve-Path src).Path
+.\.venv\Scripts\python.exe -m pytest -q tests/test_web_workflow.py tests/test_download_check.py tests/test_dialogue_batch.py
+.\.venv\Scripts\python.exe -m pytest -q -ra
 ```
 
 `test_download_check.py`의 실제 프로세스 테스트는 기존 `koemokit.csv_cli`를 실행하고 `analyze_dialogue_upload()`가 생성한 파일과 비교합니다. 브라우저 다운로드를 가장한 수동 검증으로 기록하지 않습니다. `is_mock=False` 등 자료형 검사에 사용하는 합성 fixture도 실제 모델 가중치를 사용하지 않습니다.
 
-기존 UI·모델·CSV 처리 구현과 공통 API는 그대로 유지합니다. 이번 변경은 파일 비교 도구·테스트·검증 문서에 한정합니다. 전체 테스트와 실제 모델·브라우저 검증은 실행 가능한 팀 환경에서 추가 확인해야 합니다.
+크기 제한 수정에서는 공통 `read_dialogue_results_csv()`에 선택적 키워드 인수 `max_bytes`를 추가했습니다. 기본값은 기존 20 MiB이고 기존 호출 방식은 유지됩니다. 다운로드 대조 도구만 64 MiB를 명시하여 예측·모델 정보 추가로 커진 정상 결과도 읽습니다. UI·모델 추론 구현은 유지합니다. 실제 모델·브라우저 검증은 위 수동 확인표에 별도 기록합니다.

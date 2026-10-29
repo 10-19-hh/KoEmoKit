@@ -126,7 +126,9 @@ def _read_results(data: bytes, role: str, original: list[dict[str, str]],
                 raise DownloadMismatch(f"{i}번째 결과 행의 원문·ID·순서·추가 컬럼이 다릅니다.")
         if document is None:
             # Parse types from the already checked snapshot, not a mutable path.
-            rows = read_dialogue_results_csv(BytesIO(data), labels=EMOTION_LABELS)
+            rows = read_dialogue_results_csv(
+                BytesIO(data), labels=EMOTION_LABELS, max_bytes=MAX_FILE_BYTES,
+            )
         else:
             rows = validate_dialogue_results(raw, labels=EMOTION_LABELS)
         for row in rows:
