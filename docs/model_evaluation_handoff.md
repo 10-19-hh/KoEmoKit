@@ -1,6 +1,6 @@
 # 실제 모델 실행 환경·평가 데이터 인계
 
-기준 main: `26910dc`의 전체 SHA는 PR 설명에 기록합니다. 이 문서는 2026-10-29의 팀 인계 절차입니다. 모델·API·CSV·UI·평가 지표를 새로 구현하지 않습니다. 윤서는 실제 Factory로 통합 화면을 확인하고, 연수는 기존 historical 결과의 정답·예측 배열을 평가 함수에 연결합니다.
+기준 main: `26910dc`의 전체 SHA는 PR 설명에 기록합니다. 이 문서는 2026-10-29의 팀 인계 절차입니다. 모델·API·CSV·UI·평가 지표를 새로 구현하지 않습니다. 웹 UI 담당자는 실제 Factory로 통합 화면을 확인하고, 평가 담당자는 기존 historical 결과의 정답·예측 배열을 평가 함수에 연결합니다.
 
 ## 공통 설치와 모델 식별
 
@@ -67,7 +67,7 @@ $env:MKL_NUM_THREADS = "2"
 
 artifact 구조는 `model/config.json`, `model/model.safetensors`, `tokenizer/` 또는 HF 형식 단일 폴더입니다. 상대 경로도 `KOEMOKIT_MODEL_SOURCE=local`을 명시합니다. 로컬 모델에는 Hub revision을 설정하지 않습니다. 로딩이 실패하면 오류를 해결한 뒤 다시 실행하며 Mock으로 자동 전환하지 않습니다.
 
-## 윤서: 실제 Factory와 통합 UI 확인
+## 웹 UI 담당자: 실제 Factory와 통합 UI 확인
 
 위 설정 중 하나를 적용한 같은 터미널에서 실행합니다. `KOEMOKIT_PREDICTOR_FACTORY`가 없으면 웹은 기본 Mock을 사용하므로 실제 모델 검증 전에 반드시 지정합니다.
 
@@ -86,7 +86,7 @@ New-Item -ItemType Directory -Force evaluation_runs | Out-Null
 
 2026-10-29에는 실제 로컬 Factory로 통합 진입점의 **AppTest 업로드 위젯→3행 분석→CSV/JSON 다운로드 클릭 및 바이트 왕복→동일 세션 모델 1회 로드**를 확인했습니다. 브라우저 파일 선택 대화상자·실제 파일 저장까지의 수동 조작은 별도 확인 대상입니다. Hub 캐시 Factory는 직접 작성한 2/3발화와 웹 공통 처리의 CSV/JSON 왕복을 검증했습니다.
 
-## 연수: historical_replay 결과 인계
+## 평가 담당자: historical_replay 결과 인계
 
 기존 결과를 복사해 Git 밖 `handoff-private-20261029-a/`에 준비했고, 파일 12개를 `KoEmoKit-model-evaluation-handoff-20261029.zip`으로 묶었습니다. 사용자가 지정한 Drive `ossw` 폴더는 확인했습니다. 실제 폴더 URL은 비공개 `manifest.json`에만 기록합니다. **외부 업로드는 Chrome 확장의 로컬 파일 접근 제한으로 미완료**이며 수신 확인도 하지 않았습니다. Drive의 공유 설정 창은 일시 오류를 보여 팀원별 접근 범위를 검증하지 못했습니다. 접근 권한·브라우저 설정을 임의 변경하지 않았습니다. 연결 가능한 업로드 수단 또는 사용자 직접 업로드로 전달한 뒤 팀원의 접근과 수신을 별도로 확인해야 합니다.
 
@@ -123,7 +123,7 @@ assert payload["rows"] == len(payload["predictions"]) == 4993
 y_true = [row["label_true"] for row in payload["predictions"]]
 y_pred = [row["label_pred"] for row in payload["predictions"]]
 labels = payload["label_order"]
-# 연수가 담당하는 지표 함수에 위 배열과 purpose·dataset/model 식별 정보를 전달합니다.
+# 평가 담당자의 지표 함수에 위 배열과 purpose·dataset/model 식별 정보를 전달합니다.
 # 이 인계 작업은 지표를 계산하지 않습니다.
 ```
 
@@ -137,10 +137,10 @@ labels = payload["label_order"]
 | --- | --- | --- |
 | 출처 선택 | 모델/데이터 담당이 새 수집 대화 또는 별도 권한이 있는 대화 자료 후보를 목록화 | 출처·수집 시점·사용 조건·학습/선택/이전 평가 미사용 근거 확인. 후보 미확보 |
 | 사용 권한·그룹 관리 | 데이터 담당이 이용/보관/팀 내 전달 범위와 비식별 그룹 부여 방식을 private 기록 | 원문 개인정보 최소화, 같은 사용자의 2~3발화, 기준 inventory와 그룹 중복 검사 가능 여부 확인. 미완료 |
-| 정답 작성 | 연수가 기존 가이드로 예측을 보지 않고 대표 라벨 작성·경계 사례 검토 | 6라벨·제외 감정 정책 유지. 새 가이드·새 지표 구현은 이번 인계 범위 밖 |
+| 정답 작성 | 평가 담당자가 기존 가이드로 예측을 보지 않고 대표 라벨 작성·경계 사례 검토 | 6라벨·제외 감정 정책 유지. 새 가이드·새 지표 구현은 이번 인계 범위 밖 |
 | 후보 고정 | 데이터 담당이 전체 CSV 바이트 SHA·dataset ID·gold·순서를 고정 | 규모·라벨 분포·마감은 확보 가능량과 라벨링 여력 확인 후 팀에서 결정 |
 | 사용 이력·누수 gate | 모델 담당이 private provenance와 reference inventory로 검사 | CSV SHA·candidate fingerprint 결합, 모순/미확인/중복 차단. 이력 근거 미확보 시 independent 실행 금지 |
-| 평가 공급 | 모델 담당이 통과한 고정 후보에 실제 모델로 예측, 연수가 지표 계산 | 독립 시험 결과를 보며 모델·임계값·정답을 반복 최적화하지 않음 |
+| 평가 공급 | 모델 담당이 통과한 고정 후보에 실제 모델로 예측, 평가 담당자가 지표 계산 | 독립 시험 결과를 보며 모델·임계값·정답을 반복 최적화하지 않음 |
 
 후보 provenance의 기본 null은 미확인입니다. [양식](../examples/evaluation_candidate_provenance.template.json)과 [평가 절차](evaluation_protocol.md)를 사용하고 CSV 또는 정답 변경 시 provenance·gate를 다시 생성합니다. gate 통과는 제출된 이력 아래의 자격이며 이력의 완전성·사전학습 오염까지 증명하지 않습니다. `independence_verified`를 자동으로 true로 바꾸지 않습니다.
 
