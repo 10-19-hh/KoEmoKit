@@ -1,0 +1,34 @@
+{
+  "baseline_commit": "26910dc8774a0e8dc7d627651e1141c4816082d9",
+  "environment": {
+    "system": "Linux",
+    "python": "3.13.5",
+    "pytest": "9.0.2"
+  },
+  "source_files_verified": 14,
+  "executed_tests": {
+    "passed": 112,
+    "failed": 0,
+    "new": 84,
+    "existing_workflow": 28
+  },
+  "existing_test_file": "tests/test_web_workflow.py",
+  "new_test_file": "tests/test_download_check.py",
+  "sample_rows": 3,
+  "cli_runs": [
+    {"mode": "single", "format": "csv", "exit_code": 0},
+    {"mode": "single", "format": "json", "exit_code": 0},
+    {"mode": "batch", "format": "csv", "exit_code": 0},
+    {"mode": "batch", "format": "json", "exit_code": 0}
+  ],
+  "workflow": "analyze_dialogue_upload",
+  "predictor": "MockPredictor",
+  "actual_browser_run": false,
+  "real_model_run": false,
+  "full_test_suite_run": false,
+  "blocked": [
+    "Streamlit not installed; installation unavailable in current environment",
+    "No accessible trained model files or Hugging Face credential in current environment"
+  ],
+  "scope": "CSV/CLI and UI-independent upload/download workflow plus artifact comparator only"
+}

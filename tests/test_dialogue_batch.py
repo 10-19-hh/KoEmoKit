@@ -319,6 +319,42 @@ def test_csv_and_json_roundtrip_preserve_types_metadata_and_summary(rows, tmp_pa
     assert [row["note"] for row in restored] == ["NA", "False", "001"]
 
 
+@pytest.mark.parametrize("source_kind", ["path", "stream"])
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "cp949"])
+def test_result_csv_byte_limit_includes_boundary_and_preserves_options_and_cursor(
+    rows, tmp_path, source_kind, encoding,
+):
+    results = analyze_dialogue_rows(rows, RecordingPredictor())
+    payload = csv_bytes(results).decode("utf-8-sig").encode(encoding)
+    if source_kind == "path":
+        source = tmp_path / "results.csv"
+        source.write_bytes(payload)
+    else:
+        source = io.BytesIO(payload)
+        source.seek(9)
+    assert read_dialogue_results_csv(
+        source, encoding=encoding, labels=["기쁨"], max_bytes=len(payload),
+    ) == results
+    if source_kind == "stream":
+        assert source.tell() == 9 and not source.closed
+    with pytest.raises(CSVValidationError, match="파일 크기"):
+        read_dialogue_results_csv(
+            source, encoding=encoding, labels=["기쁨"], max_bytes=len(payload) - 1,
+        )
+    if source_kind == "stream":
+        assert source.tell() == 9 and not source.closed
+
+
+@pytest.mark.parametrize("limit", [0, -1, True, False, 1.5, "1024", None])
+def test_result_csv_rejects_invalid_byte_limits(rows, limit):
+    payload = csv_bytes(analyze_dialogue_rows(rows, RecordingPredictor()))
+    upload = io.BytesIO(payload)
+    upload.seek(9)
+    with pytest.raises(ValueError, match="max_bytes"):
+        read_dialogue_results_csv(upload, max_bytes=limit)
+    assert upload.tell() == 9 and not upload.closed
+
+
 @pytest.mark.parametrize("field,value", [
     ("confidence", "NaN"), ("needs_review", "yes"), ("is_mock", "0"),
 ])

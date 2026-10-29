@@ -1,0 +1,90 @@
+{
+  "date": "2026-10-29",
+  "timezone": "Asia/Seoul",
+  "repository": "10-19-hh/KoEmoKit",
+  "pull_request": 13,
+  "branch": "test/junwoo-csv-download-check-20261029",
+  "baseline_head": "533b428ed61ab28b9df0f9702fd2b5e41851e908",
+  "verified_snapshot_files": 70,
+  "environment": {
+    "system": "Windows",
+    "python": "3.11.9",
+    "pytest": "9.1.1",
+    "streamlit": "1.66.1",
+    "pandas": "3.1.0",
+    "pythonpath": "src",
+    "torch_installed": false,
+    "transformers_installed": false
+  },
+  "limits_bytes": {
+    "input_csv": 20971520,
+    "result_artifact": 67108864,
+    "default_result_csv_loader": 20971520
+  },
+  "regression_fixture": {
+    "rows": 10400,
+    "input_csv_bytes": 20883216,
+    "cli_csv_bytes": 21486483,
+    "web_csv_bytes": 21486483,
+    "cli_json_bytes": 23504268,
+    "web_json_bytes": 23504268,
+    "synthetic_predictions": true,
+    "original_code_exit_code": 2,
+    "fixed_code_exit_code": 0,
+    "success_report_created_after_fix": true
+  },
+  "added_tests": 18,
+  "focused": {
+    "command": "python -m pytest -q tests/test_web_workflow.py tests/test_download_check.py tests/test_dialogue_batch.py",
+    "passed": 169,
+    "failed": 0,
+    "seconds": 30.53,
+    "by_file": {
+      "tests/test_web_workflow.py": 28,
+      "tests/test_download_check.py": 91,
+      "tests/test_dialogue_batch.py": 50
+    }
+  },
+  "full": {
+    "command": "python -m pytest -q -ra",
+    "passed": 718,
+    "failed": 0,
+    "skipped": 4,
+    "warnings": 18,
+    "seconds": 207.16,
+    "skip_reasons": {
+      "model_dependencies_not_installed": 3,
+      "trained_weights_path_not_selected": 1
+    },
+    "warnings_source": "Streamlit built_in_chart_utils.py uses pandas DataFrame.reset_index(inplace=True)"
+  },
+  "size_failure_checks": {
+    "all_roles_64_mib_plus_one": {
+      "roles": [
+        "input",
+        "cli_csv",
+        "cli_json",
+        "web_csv",
+        "web_json"
+      ],
+      "exit_code": 2,
+      "new_success_report_created": false
+    },
+    "input_20_mib_plus_one": {
+      "exit_code": 2,
+      "new_success_report_created": false
+    }
+  },
+  "compatibility_checks": [
+    "default 20 MiB rejection preserved",
+    "explicit max_bytes inclusive boundary and one-byte overflow",
+    "path and seekable stream",
+    "UTF-8 BOM and CP949",
+    "encoding and labels options preserved",
+    "cursor restored on success and rejection",
+    "invalid max_bytes rejected before reading"
+  ],
+  "browser_actions_verified": false,
+  "model_weights_verified": false,
+  "performance_evaluation": false
+}

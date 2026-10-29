@@ -1,0 +1,42 @@
+PR #13 CSV size-limit regression verification
+Date: 2026-10-29 (Asia/Seoul)
+Environment: Windows / Python 3.11.9 / pytest 9.1.1
+Source: PR head 533b428ed61ab28b9df0f9702fd2b5e41851e908; all 70 snapshot files verified by Git blob SHA before edits.
+PYTHONPATH=src in the isolated verification checkout; existing venv.
+
+Pre-fix reproduction: test_results_above_20_mib_pass_all_csv_reads_and_write_report
+1 failed in 2.98s; check.main returned 2 at cli_csv parsing instead of 0.
+Input 20,883,216 bytes; each result CSV 21,486,483 bytes; 10,400 rows.
+
+New boundary/compatibility cases: 18 passed, 39 deselected in 10.28s.
+
+python -m pytest -q tests/test_web_workflow.py tests/test_download_check.py tests/test_dialogue_batch.py
+169 passed in 30.53s
+
+python -m pytest -q -ra
+........................................................................ [  9%]
+........................................................................ [ 19%]
+........................................................................ [ 29%]
+........................................................................ [ 39%]
+........................................................................ [ 49%]
+........................................................................ [ 59%]
+........................................................................ [ 69%]
+........................................................................ [ 79%]
+........................................................................ [ 89%]
+..........................................ssss.......................... [ 99%]
+..                                                                       [100%]
+============================== warnings summary ===============================
+tests/test_csv_web_app.py: 18 warnings
+  <workspace>\.venv\Lib\site-packages\streamlit\elements\lib\built_in_chart_utils.py:620: Pandas4Warning: The inplace keyword in DataFrame.reset_index is deprecated and will be removed in a future version (PDEP-8).
+  See https://pandas.pydata.org/docs/dev/whatsnew/v3.1.0.html#deprecation-inplace for more details.
+    df.reset_index(inplace=True)  # noqa: PD002
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_taxonomy_integration.py:73: Install .[model] for checkpoint integration tests
+SKIPPED [1] tests\test_taxonomy_integration.py:104: Install .[model] for checkpoint integration tests
+SKIPPED [1] tests\test_taxonomy_integration.py:108: Install .[model] for checkpoint integration tests
+SKIPPED [1] tests\test_taxonomy_integration.py:119: Trained weights not selected; set KOEMOKIT_TEST_MODEL_PATH explicitly
+718 passed, 4 skipped, 18 warnings in 207.16s (0:03:27)
+
+Scope: supplied artifact consistency only. No learned weights or browser actions verified.

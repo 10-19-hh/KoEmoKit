@@ -117,9 +117,16 @@ def validate_dialogue_results(
 
 def read_dialogue_results_csv(
     source: Source, *, encoding: str = "utf-8-sig", labels: Sequence[str] | None = None,
+    max_bytes: int = 20 * 1024 * 1024,
 ) -> list[dict[str, object]]:
-    """Restore result types while preserving every original dialogue cell."""
-    rows = [dict(row) for row in read_dialogue_csv(source, encoding=encoding)]
+    """Restore result types and original cells, with a 20 MiB default limit.
+
+    Callers reading expanded exports can explicitly raise max_bytes. Seekable
+    streams retain their cursor on both success and size-limit rejection.
+    """
+    rows = [dict(row) for row in read_dialogue_csv(
+        source, encoding=encoding, max_bytes=max_bytes,
+    )]
     for number, row in enumerate(rows, 1):
         if not set(BASE_RESULT_COLUMNS).issubset(row):
             raise PredictionError("대화 결과 CSV에 필요한 컬럼이 없습니다.")

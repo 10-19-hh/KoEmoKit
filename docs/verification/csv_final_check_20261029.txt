@@ -1,0 +1,13 @@
+Baseline: 26910dc8774a0e8dc7d627651e1141c4816082d9
+Environment: Linux / Python 3.13.5 / pytest 9.0.2
+Scope: focused tests only; no actual learned model or browser run.
+Command (repository source import via PYTHONPATH):
+python -m pytest -q tests/test_web_workflow.py tests/test_download_check.py
+
+........................................................................ [ 64%]
+........................................                                 [100%]
+112 passed in 8.34s
+
+Existing web workflow tests: 28
+New download comparison tests: 84
+The full repository test suite was not executed in this run.
