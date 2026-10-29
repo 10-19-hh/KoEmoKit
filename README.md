@@ -140,6 +140,8 @@ $env:KOEMOKIT_PREDICTOR_FACTORY = "koemokit.taxonomy:create_taxonomy_predictor"
 
 [실제 어댑터 설치·설정·실행 안내](docs/taxonomy_adapter.md) · [합성 데이터 실제 추론 검증 기록](docs/taxonomy_verification.md)
 
+팀원의 실제 모델 실행 설정, 통합 UI 검증 범위, historical 결과 인계 계약과 새 독립 Test 확보 계획은 [모델·평가 데이터 인계 안내](docs/model_evaluation_handoff.md)에 정리했습니다.
+
 ## 라벨링·평가 데이터와 현재 검증 범위
 
 - [라벨링 가이드](docs/labeling_guide.md)와 [직접 작성한 공개 대화 35개](data/examples/eval_dialogues.csv)는 동작 확인과 정성적 오류 분석용입니다. 정식 시험셋과 구분하며, 빈 정답인 상처·중립 사례를 다른 라벨로 임의 변환하지 않습니다. 현재 모델 API는 이런 입력의 자동 검토 판정을 보장하지 않습니다.
