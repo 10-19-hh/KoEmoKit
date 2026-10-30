@@ -111,3 +111,56 @@ $env:PYTHONPATH = (Resolve-Path src).Path
 `test_download_check.py`의 실제 프로세스 테스트는 기존 `koemokit.csv_cli`를 실행하고 `analyze_dialogue_upload()`가 생성한 파일과 비교합니다. 브라우저 다운로드를 가장한 수동 검증으로 기록하지 않습니다. `is_mock=False` 등 자료형 검사에 사용하는 합성 fixture도 실제 모델 가중치를 사용하지 않습니다.
 
 크기 제한 수정에서는 공통 `read_dialogue_results_csv()`에 선택적 키워드 인수 `max_bytes`를 추가했습니다. 기본값은 기존 20 MiB이고 기존 호출 방식은 유지됩니다. 다운로드 대조 도구만 64 MiB를 명시하여 예측·모델 정보 추가로 커진 정상 결과도 읽습니다. UI·모델 추론 구현은 유지합니다. 실제 모델·브라우저 검증은 위 수동 확인표에 별도 기록합니다.
+
+## 2026-10-30 통합 웹 UI 실제 모델 수동 검증 기록
+
+- **검증 날짜:** 2026-10-30
+- **검증 환경:** Windows, PowerShell, Python 가상환경(`.venv`), Streamlit, CPU
+- **검증 대상:** `app/streamlit_app.py`
+- **모델:** `koemokit-team/aigent-emotion-taxonomy-v2`
+- **모델 리비전:** `3b54fc9fd521f7fc92f58e814368b35477847554`
+- **분석기 Factory:** `koemokit.taxonomy:create_taxonomy_predictor`
+- **검증 입력:** `input.csv` (3행)
+
+### 검증 결과
+
+| 검증 항목 | 결과 |
+|---|---|
+| Hugging Face 모델 접근 및 실제 모델 실행 | 통과 |
+| CLI 실제 모델 분석 | 통과 (3행) |
+| 통합 Streamlit 웹 실행 | 통과 |
+| CSV 파일 업로드 및 실제 모델 분석 | 통과 (3행) |
+| CSV·JSON 결과 다운로드 | 통과 |
+| CLI·웹 다운로드 파일 대조 | 통과 (`status=passed`, 종료코드 `0`) |
+| 입력 변경 시 기존 결과 및 다운로드 초기화 | 통과 |
+| 잘못된 인코딩 선택 시 오류 표시 | 통과 |
+| 단일 문장 분석 탭 입력창·버튼 비활성화 | 통과 |
+| 잘못된 분석기 설정 시 오류 표시 | 통과 |
+| 잘못된 분석기 설정 시 Mock 자동 전환 방지 | 통과 |
+| 실제 모델 추론 중 예외 발생 처리 | 미검증 |
+
+### 검증 결과 요약
+
+실제 모델을 이용해 CLI와 통합 웹 UI에서 동일한 CSV 입력 3행을 분석했습니다. 웹에서 내려받은 CSV·JSON 파일을 CLI 결과와 대조한 결과, `koemokit.download_check`의 종료코드가 `0`이고 `web_comparison.json`의 `status`가 `passed`로 확인되었습니다.
+
+또한 브라우저에서 입력 변경에 따른 결과 초기화, 잘못된 인코딩 오류 표시, 단일 문장 분석 기능 비활성화 및 잘못된 분석기 설정 시 오류 처리를 확인했습니다.
+
+본 검증은 실제 모델 연동 및 CLI·웹 결과 일치 여부를 확인한 것으로, 모델의 예측 정확도나 성능을 평가한 것은 아닙니다.
+
+- **검증 커밋:** `be4db41476a06e1f59ed0cf0ebb8364d64717dfb`
+- **Python 버전:** `3.13.3`
+- **실제 설치 패키지 버전:**
+  - Streamlit: `1.66.1`
+  - PyTorch: `2.15.0`
+  - Transformers: `4.57.6`
+  - Hugging Face Hub: `0.36.2`
+
+### 검증 결과 JSON 파일
+
+2026-10-30 통합 웹 UI 검증에서 생성한 CLI·웹 다운로드 비교 결과 파일입니다.
+
+- [web_comparison_20261030.json](verification/web_comparison_20261030.json)
+- 검증 결과: `passed`
+- 비교 행 수: 3행
+- 모델 유형: `real`
+- Mock 허용: `false`
