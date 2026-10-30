@@ -1,0 +1,19 @@
+{
+  "schema_version": "koemokit-download-check-v1",
+  "status": "passed",
+  "scope": "supplied_artifact_consistency",
+  "rows": 3,
+  "allow_mock": false,
+  "reported_model_type": "real",
+  "score_absolute_tolerance": 1e-06,
+  "sha256": {
+    "input": "74aa8ce52cd888665434734c533270bd0ddcb67752683ddbc71de1775e2d48c9",
+    "cli_csv": "ed6e4948a50d3b7221c9dc0e26180b992ec7e0dead959b69d934ca29af39e988",
+    "cli_json": "6127faba18654c75c4425b6e4f98b8119fb26b977fddcb38a4d84406ca7e9aa5",
+    "web_csv": "ed6e4948a50d3b7221c9dc0e26180b992ec7e0dead959b69d934ca29af39e988",
+    "web_json": "16b540803ef89574e81c721b93466aabdc9dd0b9beaa2acf2a0724ba67225074"
+  },
+  "browser_actions_verified": false,
+  "model_weights_verified": false,
+  "performance_evaluation": false
+}

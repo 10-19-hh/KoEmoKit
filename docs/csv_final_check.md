@@ -154,3 +154,13 @@ $env:PYTHONPATH = (Resolve-Path src).Path
   - PyTorch: `2.15.0`
   - Transformers: `4.57.6`
   - Hugging Face Hub: `0.36.2`
+
+### 검증 결과 JSON 파일
+
+2026-10-30 통합 웹 UI 검증에서 생성한 CLI·웹 다운로드 비교 결과 파일입니다.
+
+- [web_comparison_20261030.json](verification/web_comparison_20261030.json)
+- 검증 결과: `passed`
+- 비교 행 수: 3행
+- 모델 유형: `real`
+- Mock 허용: `false`
