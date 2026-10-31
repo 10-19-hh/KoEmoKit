@@ -1,4 +1,5 @@
 """Synthetic fixtures only: hand-checked metrics, fixed label order, file contract."""
+from dataclasses import replace
 import hashlib
 import json
 import math
@@ -72,6 +73,12 @@ def test_matrix_uses_fixed_order_regardless_of_input_order():
     "분노기쁨",
 ])
 def test_label_order_is_fixed(labels):
+    with pytest.raises(EvaluationMetricError):
+        classification_metrics(["분노"], ["분노"], labels)
+
+
+@pytest.mark.parametrize("labels", [42, True, None, dict.fromkeys(LABELS), b"labels", [list(LABELS)]])
+def test_label_order_invalid_types_raise_contract_error(labels):
     with pytest.raises(EvaluationMetricError):
         classification_metrics(["분노"], ["분노"], labels)
 
@@ -200,9 +207,60 @@ def test_row_errors_do_not_echo_values(tmp_path):
     assert MARKER not in str(exc.value) and str(path) not in str(exc.value)
 
 
+@pytest.mark.parametrize("dataset_id", ["fixture-v1", "Dataset_1.2-3", "a", "a" * 64, None])
+def test_dataset_id_valid_or_null_is_preserved(tmp_path, dataset_id):
+    path, digest = write(tmp_path / "predictions.json", payload(dataset_id=dataset_id))
+    report = evaluation_report(load_prediction_file(path, expected_sha256=digest))
+    assert report["dataset_id"] == dataset_id
+
+
+def test_missing_dataset_id_remains_null(tmp_path):
+    data = payload()
+    del data["dataset_id"]
+    path, digest = write(tmp_path / "predictions.json", data)
+    assert evaluation_report(load_prediction_file(path, expected_sha256=digest))["dataset_id"] is None
+
+
+def test_direct_report_rejects_unsafe_dataset_id(tmp_path):
+    path, digest = write(tmp_path / "predictions.json", payload())
+    loaded = load_prediction_file(path, expected_sha256=digest)
+    with pytest.raises(EvaluationMetricError) as exc:
+        evaluation_report(replace(loaded, dataset_id=f"C:/private/{MARKER}.json"))
+    assert MARKER not in str(exc.value)
+
+
 def run_cli(*args):
     return subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "examples/evaluate_predictions.py"), *map(str, args)],
                           capture_output=True, text=True, encoding="utf-8", timeout=60)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("dataset_id", f"C:/private/{MARKER}.json"),
+    ("dataset_id", f"C:\\private\\{MARKER}.json"),
+    ("dataset_id", f"https://example.invalid/?token={MARKER}"),
+    ("dataset_id", ""), ("dataset_id", " leading-space"), ("dataset_id", "trailing-space "),
+    ("dataset_id", "two words"), ("dataset_id", "line\nbreak"), ("dataset_id", "한글"),
+    ("dataset_id", "a" * 65), ("dataset_id", "-leading"),
+    ("dataset_id", 42), ("dataset_id", True), ("dataset_id", []), ("dataset_id", {}),
+    ("label_order", 42), ("label_order", True), ("label_order", None),
+    ("label_order", dict.fromkeys(LABELS)), ("label_order", MARKER),
+    ("label_order", [list(LABELS)]),
+])
+def test_metadata_rejected_safely_before_cli_output(tmp_path, field, value):
+    path, digest = write(tmp_path / "predictions.json", payload(**{field: value}))
+    before = path.read_bytes()
+    with pytest.raises(EvaluationMetricError) as exc:
+        load_prediction_file(path, expected_sha256=digest)
+    assert MARKER not in str(exc.value) and str(path) not in str(exc.value)
+
+    out, md = tmp_path / "metrics.json", tmp_path / "metrics.md"
+    done = run_cli("--predictions", path, "--expected-sha256", digest, "--output", out, "--markdown", md)
+    assert done.returncode == 2
+    assert "오류:" in done.stderr
+    assert not done.stdout and not out.exists() and not md.exists()
+    for private in (MARKER, str(path), str(ROOT), "Traceback"):
+        assert private not in done.stderr
+    assert path.read_bytes() == before
 
 
 def test_cli_writes_new_reports_and_never_overwrites(tmp_path):
