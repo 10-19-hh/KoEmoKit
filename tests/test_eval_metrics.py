@@ -230,25 +230,95 @@ def test_cli_failure_creates_nothing(tmp_path):
     assert missing_parent.returncode == 2
 
 
-def test_blind_sheet_hides_answers_and_shuffles(tmp_path):
-    import csv
-    source = ROOT / "data/examples/eval_dialogues.csv"
-    out = tmp_path / "blind.csv"
-    done = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "examples/make_blind_labeling_sheet.py"),
-                           "--input", str(source), "--output", str(out)],
+BLIND_SCRIPT = ROOT / "examples/make_blind_labeling_sheet.py"
+
+
+def run_blind(*args):
+    return subprocess.run([sys.executable, "-X", "utf8", str(BLIND_SCRIPT), *map(str, args)],
                           capture_output=True, text=True, encoding="utf-8", timeout=60)
-    assert done.returncode == 0, done.stderr
-    with source.open(encoding="utf-8-sig", newline="") as stream:
-        original = list(csv.DictReader(stream))
-    with out.open(encoding="utf-8-sig", newline="") as stream:
+
+
+def read_csv(path):
+    import csv
+    with Path(path).open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
-        blind = list(reader)
-    assert reader.fieldnames == ["id", "hs01", "hs02", "hs03", "label"]
-    assert all(row["label"] == "" for row in blind)
-    assert sorted(r["id"] for r in blind) == sorted(r["id"] for r in original)
-    assert [r["id"] for r in blind] != [r["id"] for r in original]
-    by_id = {r["id"]: r for r in original}
-    assert all(r["hs01"] == by_id[r["id"]]["hs01"] for r in blind)
-    again = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "examples/make_blind_labeling_sheet.py"),
-                            "--input", str(source), "--output", str(out)], capture_output=True, timeout=60)
-    assert again.returncode == 2
+        return reader.fieldnames, list(reader)
+
+
+def test_blind_sheet_uses_new_ids_and_separate_key(tmp_path):
+    source = ROOT / "data/examples/eval_dialogues.csv"
+    before = source.read_bytes()
+    sheet_path, key_path = tmp_path / "blind.csv", tmp_path / "key.csv"
+    done = run_blind("--input", source, "--output", sheet_path, "--key", key_path)
+    assert done.returncode == 0, done.stderr
+    assert source.read_bytes() == before  # source preserved
+    _, original = read_csv(source)
+    sheet_cols, sheet = read_csv(sheet_path)
+    key_cols, key = read_csv(key_path)
+
+    # the sheet: no answers, no original IDs, unique new IDs
+    assert sheet_cols == ["blind_id", "hs01", "hs02", "hs03", "label"]
+    assert all(row["label"] == "" for row in sheet)
+    blind_ids = [row["blind_id"] for row in sheet]
+    assert len(set(blind_ids)) == len(blind_ids) == len(original)
+    original_ids = {row["id"] for row in original}
+    assert not original_ids & set(blind_ids)
+    assert "source_id" not in sheet_path.read_text(encoding="utf-8-sig")
+
+    # the key: one-to-one between new and original IDs
+    assert key_cols == ["blind_id", "source_id"]
+    assert sorted(row["blind_id"] for row in key) == sorted(blind_ids)
+    assert sorted(row["source_id"] for row in key) == sorted(original_ids)
+    mapping = {row["blind_id"]: row["source_id"] for row in key}
+    by_id = {row["id"]: row for row in original}
+    for row in sheet:  # each sheet row is the original row its key entry names
+        source_row = by_id[mapping[row["blind_id"]]]
+        assert [row[c] for c in ("hs01", "hs02", "hs03")] == [source_row[c] for c in ("hs01", "hs02", "hs03")]
+
+    # sorting by the new ID must not restore the grouped source order
+    restored = [mapping[b] for b in sorted(blind_ids)]
+    assert restored != [row["id"] for row in original]
+
+
+def test_blind_sheet_order_is_not_reproducible(tmp_path):
+    source = ROOT / "data/examples/eval_dialogues.csv"
+    orders = []
+    for n in range(2):
+        key_path = tmp_path / f"key{n}.csv"
+        assert run_blind("--input", source, "--output", tmp_path / f"s{n}.csv", "--key", key_path).returncode == 0
+        orders.append([row["source_id"] for row in read_csv(key_path)[1]])
+    assert orders[0] != orders[1]  # OS randomness, no public seed
+
+
+def test_blind_sheet_refuses_overwrite_and_shared_paths(tmp_path):
+    source = ROOT / "data/examples/eval_dialogues.csv"
+    before = source.read_bytes()
+    sheet_path, key_path = tmp_path / "blind.csv", tmp_path / "key.csv"
+    assert run_blind("--input", source, "--output", sheet_path, "--key", key_path).returncode == 0
+    saved = (sheet_path.read_bytes(), key_path.read_bytes())
+    assert run_blind("--input", source, "--output", sheet_path, "--key", tmp_path / "k2.csv").returncode == 2
+    assert run_blind("--input", source, "--output", tmp_path / "s2.csv", "--key", key_path).returncode == 2
+    assert not (tmp_path / "k2.csv").exists() and not (tmp_path / "s2.csv").exists()
+    assert (sheet_path.read_bytes(), key_path.read_bytes()) == saved
+    same = tmp_path / "same.csv"
+    assert run_blind("--input", source, "--output", same, "--key", same).returncode == 2
+    assert not same.exists()
+    assert run_blind("--input", source, "--output", source, "--key", tmp_path / "k3.csv").returncode == 2
+    assert source.read_bytes() == before
+
+
+def test_blind_rows_rejects_duplicate_or_missing_ids():
+    sys.path.insert(0, str(ROOT / "examples"))
+    try:
+        from make_blind_labeling_sheet import blind_rows
+    finally:
+        sys.path.pop(0)
+    header = "id,hs01,hs02,hs03\n"
+    with pytest.raises(ValueError):
+        blind_rows(header + "1,a,b,c\n1,d,e,f\n")
+    with pytest.raises(ValueError):
+        blind_rows(header + ",a,b,c\n")
+    with pytest.raises(ValueError):
+        blind_rows("id,hs01\n1,a\n")
+    sheet, key = blind_rows(header + "x1,a,b,c\nx2,d,e,f\n")
+    assert {row["blind_id"] for row in sheet} == {row["blind_id"] for row in key}

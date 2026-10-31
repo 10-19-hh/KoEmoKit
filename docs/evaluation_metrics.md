@@ -8,7 +8,7 @@
 | --- | --- |
 | `src/koemokit/eval_metrics.py` | 지표 계산, 오류 분포, 예측 파일 검증, 결과 보고서 |
 | `examples/evaluate_predictions.py` | 예측 JSON → 집계 결과(JSON·Markdown) CLI |
-| `examples/make_blind_labeling_sheet.py` | 공개 예제의 독립 라벨링용 시트 생성 |
+| `examples/make_blind_labeling_sheet.py` | 공개 예제의 독립 라벨링용 시트와 비공개 ID 대응표 생성 |
 | `tests/test_eval_metrics.py` | 합성 데이터 기반 테스트 |
 
 추가 의존성은 없습니다. 모든 계산은 표준 라이브러리로 구현했습니다.
@@ -83,7 +83,7 @@ errors = error_analysis(y_true, y_pred, confidence)       # confidence는 선택
 | Macro Precision | 0.6981 |
 | Macro Recall | 0.6748 |
 
-인계 문서에 기록된 과거 internal-test Macro-F1 `0.689142`와 약 0.009 차이가 있습니다. 같은 4,993건의 정답·예측 쌍이라면 같은 정의에서 같은 값이 나와야 하므로, 과거 값의 계산 방식·대상을 모델 담당자와 확인할 필요가 있습니다. 두 값 중 어느 쪽도 새 성능으로 표현하지 않습니다.
+이번 계산값 Macro-F1 `0.6805314`는 현재 taxonomy-v2의 과거 artifact 기록 `0.680531`과 반올림 기준으로 일치합니다. 인계 문서의 `0.689142`는 상처를 포함한 이전 라벨 체계의 값이므로 이번 결과와 직접 비교하지 않습니다([평가 데이터 감사 기록](evaluation_data_audit.md) 참고). 어느 값도 새 독립 시험 성능으로 표현하지 않습니다.
 
 ### 라벨별 지표
 
@@ -127,18 +127,23 @@ errors = error_analysis(y_true, y_pred, confidence)       # confidence는 선택
 2. **분노 쏠림**: 다음 학습에서 클래스 가중치나 표본 균형 조정을 검토합니다. 효과 확인은 이 시험셋이 아닌 별도 검증 데이터로 합니다.
 3. **무기력**: 무기력 예시를 추가 확보하고, 슬픔과의 경계 사례를 라벨링 가이드 기준(행동할 힘이 없는 낙담 vs 실망·낙담)으로 따로 모아 확인합니다.
 4. **검토 표시**: 낮은 점수에 오류가 몰려 있어 점수 기반 검토 표시는 유용해 보입니다. 다만 임계값은 이 결과가 아닌 별도 검증 데이터로 정해야 합니다.
-5. **과거 수치 차이**: Macro-F1 `0.689142`와의 차이를 모델 담당자와 확인합니다.
+5. **과거 수치 비교 기준**: 과거 수치와 비교할 때는 같은 라벨 체계의 값끼리만 비교합니다. 이번 값은 taxonomy-v2 기록 `0.680531`과 일치하며, 상처를 포함한 이전 체계의 `0.689142`와는 직접 비교하지 않습니다.
 
 ## 공개 예제 35개
 
 `data/examples/eval_dialogues.csv`는 동작 확인과 정성 분석용입니다. 상처·중립 등 빈 정답 사례를 포함하므로 4,993건 평가 배열에 섞지 않으며, 지표 함수는 빈 정답을 거부합니다.
 
-독립 라벨링을 할 경우 정답·유형·근거를 지우고 순서를 섞은 시트를 만들어 두 번째 라벨러에게 전달합니다. 원본 파일은 감정별로 묶여 있어 순서만으로 정답을 짐작할 수 있기 때문입니다.
+독립 라벨링을 할 경우 정답·유형·근거를 지우고 순서를 섞은 시트를 만들어 두 번째 라벨러에게 전달합니다. 원본 파일은 감정별로 묶여 있어 순서나 원래 ID만으로 정답을 짐작할 수 있기 때문입니다.
+
+- 시트에는 원래 ID 대신 새 ID(`B01`, `B02`, …)를 붙입니다. 새 ID는 예측할 수 없는 순서로 섞은 뒤 부여하므로, 새 ID로 정렬해도 원본 순서가 복원되지 않습니다. 고정 시드를 쓰지 않아 공개 원본으로 같은 순서를 다시 만들 수 없습니다.
+- 새 ID와 원래 ID의 대응표는 `--key` 파일에 따로 저장합니다. **대응표는 라벨러에게 전달하지 않고**, 라벨링이 끝난 뒤 정답과 비교할 때만 사용합니다.
+- 원본 CSV는 읽기만 하며, 시트·대응표 모두 기존 파일을 덮어쓰지 않습니다.
 
 ```powershell
 python -X utf8 examples/make_blind_labeling_sheet.py `
   --input data/examples/eval_dialogues.csv `
-  --output evaluation_runs/blind_labeling_sheet.csv
+  --output evaluation_runs/blind_labeling_sheet.csv `
+  --key evaluation_runs/blind_labeling_key.csv
 ```
 
 ## 테스트
@@ -147,4 +152,4 @@ python -X utf8 examples/make_blind_labeling_sheet.py `
 python -m pytest tests/test_eval_metrics.py
 ```
 
-정답을 손으로 계산한 예제, 모든 라벨을 맞힌 경우, 일부 라벨이 예측되지 않거나 정답에 없는 경우, 라벨 순서 위반, 상처·빈 정답·길이 불일치, 점수 범위, 예측 파일 계약 위반, SHA 불일치, CLI의 덮어쓰기 방지와 원본 불변을 확인합니다.
+정답을 손으로 계산한 예제, 모든 라벨을 맞힌 경우, 일부 라벨이 예측되지 않거나 정답에 없는 경우, 라벨 순서 위반, 상처·빈 정답·길이 불일치, 점수 범위, 예측 파일 계약 위반, SHA 불일치, CLI의 덮어쓰기 방지와 원본 불변, 블라인드 시트의 새 ID 유일성·대응표 일대일 대응·원래 ID 미노출·원본 보존을 확인합니다.
