@@ -23,6 +23,7 @@ MAX_PREDICTION_BYTES = 256 * 1024 * 1024
 CONFIDENCE_BINS = ((0.0, 0.5), (0.5, 0.65), (0.65, 0.8), (0.8, 0.9), (0.9, 1.0))
 HIGH_CONFIDENCE = 0.9
 _HEX = re.compile(r"[0-9a-f]{64}")
+_DATASET_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
 class EvaluationMetricError(ValueError):
@@ -30,9 +31,19 @@ class EvaluationMetricError(ValueError):
 
 
 def _check_labels(labels: Sequence[str]) -> tuple[str, ...]:
-    if isinstance(labels, str) or tuple(labels) != tuple(EMOTION_LABELS):
+    if not isinstance(labels, Sequence) or isinstance(labels, (str, bytes, bytearray)) \
+            or not all(isinstance(label, str) for label in labels) \
+            or tuple(labels) != tuple(EMOTION_LABELS):
         raise EvaluationMetricError("Label order must be the fixed taxonomy-v2 order")
     return tuple(EMOTION_LABELS)
+
+
+def _check_dataset_id(value: str | None) -> str | None:
+    # Older prediction files may omit this optional identifier. Never normalize
+    # arbitrary metadata into a report: paths and free-form text are rejected.
+    if value is not None and (not isinstance(value, str) or not _DATASET_ID.fullmatch(value)):
+        raise EvaluationMetricError("Dataset ID must be a short opaque identifier or null")
+    return value
 
 
 def _check_pairs(y_true: Sequence[str], y_pred: Sequence[str], labels: tuple[str, ...]) -> None:
@@ -210,7 +221,8 @@ def load_prediction_file(path: str | Path, *, expected_sha256: str) -> Predictio
         raise EvaluationMetricError("The prediction file is not valid UTF-8 JSON") from exc
     if not isinstance(payload, dict) or payload.get("purpose") not in PURPOSES:
         raise EvaluationMetricError("Unsupported prediction file purpose")
-    labels = _check_labels(payload.get("label_order") or ())
+    labels = _check_labels(payload.get("label_order"))
+    dataset_id = _check_dataset_id(payload.get("dataset_id"))
     rows = payload.get("predictions")
     if not isinstance(rows, list) or not rows or type(payload.get("rows")) is not int \
             or payload["rows"] != len(rows):
@@ -234,9 +246,8 @@ def load_prediction_file(path: str | Path, *, expected_sha256: str) -> Predictio
         y_true.append(gold)
         y_pred.append(pred)
         confidence.append(float(score))
-    dataset_id = payload.get("dataset_id")
     return PredictionSet(
-        payload["purpose"], dataset_id if isinstance(dataset_id, str) else None, digest, labels,
+        payload["purpose"], dataset_id, digest, labels,
         tuple(y_true), tuple(y_pred), tuple(confidence),
         payload["independence_verified"], payload["formal_performance_claim"],
     )
@@ -244,6 +255,7 @@ def load_prediction_file(path: str | Path, *, expected_sha256: str) -> Predictio
 
 def evaluation_report(predictions: PredictionSet) -> dict:
     """Aggregate-only report that keeps the source purpose and scope flags."""
+    dataset_id = _check_dataset_id(predictions.dataset_id)
     scope = ("historical_replay: 기존 internal Test의 예측 재현 결과이며 새 독립 시험 성능이 아닙니다."
              if predictions.purpose == "historical_replay"
              else "independent_test: 제출된 사용 이력 아래의 결과이며 독립성 증명이 아닙니다.")
@@ -251,7 +263,7 @@ def evaluation_report(predictions: PredictionSet) -> dict:
         "schema_version": REPORT_SCHEMA_VERSION,
         "purpose": predictions.purpose,
         "scope_note": scope,
-        "dataset_id": predictions.dataset_id,
+        "dataset_id": dataset_id,
         "prediction_file_sha256": predictions.file_sha256,
         "label_set_version": LABEL_SET_VERSION,
         "rows": predictions.rows,
