@@ -117,4 +117,4 @@ $env:KOEMOKIT_TEST_MODEL_PATH = "C:\models\taxonomy-v2"
 
 `test_taxonomy.py`는 네트워크·학습 가중치 없이 계약과 실패 동작을 검사합니다. `test_taxonomy_integration.py`의 작은 무작위 체크포인트는 실제 라이브러리·저장/로드·CLI 경로 검사 전용입니다. 학습 모델 검증은 `KOEMOKIT_TEST_MODEL_PATH`를 지정한 테스트 및 smoke 보고서로 구분합니다. 지정하지 않으면 학습 모델 테스트는 명시적으로 skip합니다. 모델 선택이 되어 있는데 접근이나 로드가 실패하면 테스트 실패로 기록합니다.
 
-실제 실행 결과와 검증 환경은 [2026-10-28 검증 기록](taxonomy_verification.md)에 기록합니다. 합성 예제의 연결 확인은 독립 시험 데이터의 Accuracy/Macro-F1 평가가 아닙니다. 모델 가중치·토큰·AI Hub 원문은 커밋하지 않습니다. 공개 범위와 라이선스 결정은 별도 검토 대상입니다.
+실제 실행 결과와 검증 환경은 [2026-10-28 검증 기록](taxonomy_verification.md)에 기록합니다. 합성 예제의 연결 확인은 독립 시험 데이터의 Accuracy/Macro-F1 평가가 아닙니다. 모델 가중치·토큰·AI Hub 원문은 커밋하지 않습니다. KoEmoKit 코드의 [MIT 라이선스](../LICENSE)와 외부 모델·데이터의 이용 및 배포 조건은 별개입니다. 자세한 적용 범위는 [라이선스 안내](licensing.md)를 참고하세요.
