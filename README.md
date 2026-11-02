@@ -35,7 +35,7 @@ KoEmoKit/
 ├─ docs/                # 역할, 라벨링, Git/PR 가이드
 ├─ src/koemokit/        # 패키지 코드
 ├─ tests/               # 자동 테스트
-├─ LICENSE-TODO.md      # 라이선스 선택 전 검토 사항
+├─ LICENSE              # MIT License
 └─ pyproject.toml
 ```
 
@@ -166,7 +166,9 @@ python examples/predict_evaluation.py --help
 
 ## 라이선스
 
-아직 선택하지 않았습니다. 공개 범위와 의존 모델/데이터의 조건을 검토한 뒤 결정합니다. 자세한 내용은 [LICENSE-TODO.md](LICENSE-TODO.md)를 참고하세요.
+KoEmoKit 팀이 직접 작성한 코드·문서·공개 예제는 [MIT License](LICENSE)로 배포합니다.
+
+외부 라이브러리, 참고 자산, 모델 가중치 및 데이터에는 각각의 라이선스와 이용 조건이 적용됩니다. 이 저장소의 MIT 라이선스는 해당 외부 자산의 재배포 권한을 부여하지 않습니다. 적용 범위와 비공개 자료의 취급은 [라이선스 안내](docs/licensing.md)를 참고하세요.
 
 ## CSV파트
 
